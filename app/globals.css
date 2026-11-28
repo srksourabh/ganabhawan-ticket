@@ -1043,21 +1043,90 @@ input:focus, select:focus, textarea:focus {
   margin: 0 0 0.65rem;
   font-size: clamp(1.2rem, 3vw, 1.55rem);
 }
+.pick-rail-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+}
+.pick-rail-wrap--scrollable {
+  position: relative;
+}
+.pick-rail-wrap--right .pick-rail,
+.pick-rail-wrap--left .pick-rail {
+  mask-image: linear-gradient(to right, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+}
+.pick-rail-wrap--right:not(.pick-rail-wrap--left) .pick-rail {
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
+}
+.pick-rail-wrap--left:not(.pick-rail-wrap--right) .pick-rail {
+  mask-image: linear-gradient(to right, transparent, #000 1.75rem);
+}
 .pick-rail {
   display: flex;
   gap: 0.65rem;
   overflow-x: auto;
   padding: 0.2rem 0.1rem 0.75rem;
-  margin: 0 0 0.85rem;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--burgundy) transparent;
 }
 .pick-rail::-webkit-scrollbar {
-  height: 6px;
+  height: 8px;
 }
 .pick-rail::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--burgundy);
   border-radius: 999px;
+}
+.pick-rail__arrow {
+  flex: 0 0 auto;
+  width: 3.15rem;
+  height: 3.15rem;
+  border: 2px solid var(--burgundy);
+  border-radius: var(--radius-full);
+  background: #ffffff;
+  color: var(--burgundy);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 1;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+}
+.pick-rail__arrow span {
+  font-size: 2.25rem;
+  font-weight: 400;
+  margin-top: -0.12em;
+}
+.pick-rail__arrow:hover:not(:disabled) {
+  background: var(--burgundy);
+  color: #ffffff;
+}
+.pick-rail__arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+  box-shadow: none;
+}
+.pick-rail__arrow:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .pick-rail-wrap {
+    gap: 0.3rem;
+  }
+  .pick-rail__arrow {
+    width: 2.7rem;
+    height: 2.7rem;
+  }
+  .pick-rail__arrow span {
+    font-size: 2rem;
+  }
 }
 
 .show-rail {
