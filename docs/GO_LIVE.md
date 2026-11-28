@@ -183,6 +183,26 @@ Migrations are additive (`db/migrations/0006_production_remediation.sql` adds nu
 
 **Order matters for 0007 (one payment per cart).** The deploy workflow (`.github/workflows/deploy.yml`) ships code on every merge to `main` but never migrates. Apply `0007_checkouts.sql` to staging, then production (each after a Neon backup branch), **before** merging the branch that uses it. 0007 is additive, and the code already on `main` keeps working on it (verified). `/api/health` reports `"schema": false` (HTTP 503) if a deploy gets ahead of the schema. Reversal: `db/rollback/0007_down.sql` (refuses once any cart checkout exists).
 
+**Migration 0013 (bilingual programme content).** Additive only: it adds `shows.programme_content` (jsonb, default `'{}'`) and `shows.version` (integer, default 1) plus a CHECK on the new column. No row is updated or deleted, no existing column changes and no other table is touched (verified: `tests/integration-migration-0013.test.ts` compares every row of every table before and after). Deploy order does not matter: before 0013 the admin can still save everything except the new bilingual details (the editor says so, and nothing typed is silently dropped), and the previous app version runs on the 0013 schema (verified: the pre-0013 test suite passes on a 0013 database). Apply it to staging, then production, each after a Neon backup branch:
+
+```
+# 1. Neon console → Branches → create "pre-0013-<date>" from the branch you migrate (restorable).
+export DIRECT_DATABASE_URL='postgresql://…'           # shell only, never in a file
+npm run db:migrate -- --dry-run                        # host, database and "Pending: 0013_programme_content.sql"
+npm run db:migrate -- --confirm-host=<host printed above>
+# "lock timeout": live traffic held the shows table for 5 s; nothing was changed, run it again.
+# 2. Check:
+#    SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
+#     WHERE table_name='shows' AND column_name IN ('programme_content','version');   -- jsonb NO '{}'::jsonb · integer NO 1
+#    SELECT count(*), count(*) FILTER (WHERE programme_content = '{}'::jsonb) FROM shows;  -- the same number twice
+#    SELECT name, applied_at FROM schema_migrations WHERE name='0013_programme_content.sql';
+unset DIRECT_DATABASE_URL
+```
+
+Afterwards Admin → Dramas → Edit no longer shows the "database update" notice.
+
+**Rolling back 0013 is data-destructive once admins have written programme content**, and is not needed for an app rollback (the previous version ignores the two columns). `db/rollback/0013_down.sql` refuses to run unless the same session first runs `SET festival.confirm_rollback_0013 = 'yes';`, copies every programme's content into `programme_content_rollback_backup` before dropping the columns, and documents the restore statement in its header. Every save is also kept in the audit log (`audit_events.detail->'content'`, actions `show.create` / `show.update`). Restore the pre-0013 Neon branch only if the schema itself is at fault, and export the content first (`SELECT id, programme_content FROM shows`).
+
 **Never run `npm run db:seed` against staging or production.** To load a programme use the admin dashboard (Festival → Dramas), or `node scripts/update-show-artwork.mjs` for artwork only.
 
 ## 3. Clean up the old development deployment (production database)
