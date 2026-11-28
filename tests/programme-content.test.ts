@@ -2,8 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CAST_MAX_ENTRIES, contentGaps, emptyProgrammeContent, mergeProgrammeContent, normalizeProgrammeContent, pickLocalized,
+  CAST_MAX_ENTRIES, CREDIT_VALUE_MAX, PROGRAMME_REQUEST_MAX_BYTES, contentGaps, emptyProgrammeContent,
+  mergeProgrammeContent, normalizeProgrammeContent, pickLocalized,
 } from '../src/lib/programme-content';
+import { SYNOPSIS_TEST_LENGTHS, longSynopsis } from './helpers/long-synopsis';
 
 const status400 = (e: Error & { status?: number }) => e.status === 400;
 
@@ -65,17 +67,40 @@ test('invalid content is refused with a message naming the field (400)', () => {
     [{ cast: [{ role: { en: 'Lady Macbeth' } }] }, /Cast member 1: enter the performer's name/],
     [{ cast: Array.from({ length: CAST_MAX_ENTRIES + 1 }, () => ({ name: { en: 'x' } })) }, /at most/],
     [{ credits: [{ label: { en: 'Lighting' } }] }, /Credit 1: enter both/],
-    [{ synopsis: { en: 'x'.repeat(200_001) } }, /too long/],
+    [{ credits: [{ label: { en: 'Chorus' }, value: { en: 'x'.repeat(CREDIT_VALUE_MAX + 1) } }] }, /Credit 1 name is too long/],
+    [{ synopsis: 'not per language' }, /full synopsis must give English and\/or Bengali/],
+    [{ synopsis: { en: 42 } }, /English full synopsis must be text/],
   ];
   for (const [patch, message] of cases) {
     assert.throws(() => mergeProgrammeContent({}, patch), (e: Error & { status?: number }) => status400(e) && message.test(e.message), JSON.stringify(patch).slice(0, 60));
   }
 });
 
-test('text fields are cleaned: single line, control and bidi characters removed, NFC', () => {
-  const out = mergeProgrammeContent({}, { director: { en: '  Koushik\r\n Sen‮\u0000 ' }, subtitle: { bn: 'ো' /* NFD */ } });
+test('the full synopsis has no length limit in either language and is stored unchanged', () => {
+  for (const lang of ['en', 'bn'] as const) {
+    for (const target of [...SYNOPSIS_TEST_LENGTHS, 100_000, 500_000]) {
+      const { html, endMarker } = longSynopsis(lang, target);
+      const merged = mergeProgrammeContent({}, { synopsis: { [lang]: html } });
+      assert.equal(merged.synopsis[lang], html, `${lang} ${target}: exact`);
+      assert.ok(merged.synopsis[lang].includes(endMarker));
+      assert.equal(merged.synopsis[lang === 'en' ? 'bn' : 'en'], '', 'the other language is untouched');
+    }
+  }
+  // A credit's names may list several people (up to CREDIT_VALUE_MAX characters).
+  const names = 'n'.repeat(CREDIT_VALUE_MAX);
+  assert.equal(mergeProgrammeContent({}, { credits: [{ label: { en: 'Chorus' }, value: { en: names } }] }).credits[0].value.en, names);
+  assert.equal(PROGRAMME_REQUEST_MAX_BYTES, 2 * 1024 * 1024, 'the only bound is the size of one save request');
+});
+
+test('text fields are cleaned (one line, no control or bidi characters) but never normalised', () => {
+  const out = mergeProgrammeContent({}, {
+    director: { en: '  Koushik\r\n Sen‮\u0000 ' },
+    subtitle: { bn: 'নয়ন নয়ন' }, // precomposed and decomposed য় are both kept as typed
+    adaptation: { bn: 'র‍্যাব' },
+  });
   assert.equal(out.director.en, 'Koushik Sen');
-  assert.equal(out.subtitle.bn, 'ো'.normalize('NFC'));
+  assert.equal(out.subtitle.bn, 'নয়ন নয়ন');
+  assert.equal(out.adaptation.bn, 'র‍্যাব');
 });
 
 test('pickLocalized falls back to the other language (marked) and never invents text', () => {

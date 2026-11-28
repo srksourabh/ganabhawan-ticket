@@ -9,7 +9,7 @@ import { ZONES, zoneTemplate, type Zone } from './inventory-admin';
 import { ADMIN_POLICY } from './admin-policy';
 import { applyProgrammeInclusion, inclusionStates } from './programme-inclusion';
 import { assertDailyPriceShared, assertSeasonFinalPrice, loadZonePrices, seasonPricing, seasonProductPricing, type PricingZone } from './pricing';
-import { SUMMARY_MAX, TITLE_MAX, emptyProgrammeContent, mergeProgrammeContent, normalizeProgrammeContent, plainText, singleLine } from './programme-content';
+import { TITLE_MAX, emptyProgrammeContent, mergeProgrammeContent, normalizeProgrammeContent, plainText, singleLine } from './programme-content';
 export async function catalogue() {
  const festival=(await query<Festival>('SELECT * FROM festivals ORDER BY created_at LIMIT 1'))[0];
  if(!festival) return {festival:null,shows:[],products:[],development:developmentAdaptersAllowed()};
@@ -241,22 +241,28 @@ async function applyProgrammeDetails(c: Client, festivalId: string, showId: stri
  }
 }
 /**
- * Title (required in English and in Bengali) and the optional short summary, cleaned of
- * control characters and NFC-normalised. Each language is entered by the admin; a missing
- * Bengali title is refused rather than copied from English.
+ * Title (required in English and in Bengali) and the optional short summary. A value that was
+ * not sent, or sent unchanged, is kept exactly as stored (byte for byte), so saving a programme
+ * never rewrites text nobody edited. A changed value is cleaned (control characters removed;
+ * titles on one line, trimmed) and never normalised or translated. The short summary has no
+ * length limit (older programmes may hold a long synopsis there); a changed title is at most
+ * TITLE_MAX characters. A missing Bengali title is refused rather than copied from English.
  */
-function programmeTexts(input:{title:unknown;titleBn:unknown;synopsis:unknown;synopsisBn:unknown}) {
- const text=(value:unknown,label:string)=>{
-  requireValue(value===undefined||value===null||typeof value==='string',`${label} must be text.`,400);
-  return typeof value==='string'?value:'';
+type ProgrammeTexts = {title:string;titleBn:string;synopsis:string;synopsisBn:string};
+function programmeTexts(input:{title?:unknown;titleBn?:unknown;synopsis?:unknown;synopsisBn?:unknown}, stored?:{title:string;title_bn:string;synopsis:string;synopsis_bn:string}):ProgrammeTexts {
+ const pick=(value:unknown,current:string|undefined,label:string,clean:(text:string)=>string)=>{
+  if(value===undefined||value===null) return {text:current??'',changed:false};
+  requireValue(typeof value==='string',`${label} must be text.`,400);
+  if(current!==undefined && value===current) return {text:current,changed:false};
+  return {text:clean(value as string),changed:true};
  };
- const title=singleLine(text(input.title,'Title')), titleBn=singleLine(text(input.titleBn,'Bengali title'));
- const synopsis=plainText(text(input.synopsis,'Short summary')), synopsisBn=plainText(text(input.synopsisBn,'Bengali short summary'));
- requireValue(title.length>0,'Enter the programme title in English.',400);
- requireValue(titleBn.length>0,'Enter the programme title in Bengali.',400);
- requireValue(title.length<=TITLE_MAX && titleBn.length<=TITLE_MAX,`A programme title can be at most ${TITLE_MAX} characters.`,400);
- requireValue(synopsis.length<=SUMMARY_MAX && synopsisBn.length<=SUMMARY_MAX,`A short summary can be at most ${SUMMARY_MAX} characters.`,400);
- return {title,titleBn,synopsis,synopsisBn};
+ const title=pick(input.title,stored?.title,'Title',singleLine), titleBn=pick(input.titleBn,stored?.title_bn,'Bengali title',singleLine);
+ const synopsis=pick(input.synopsis,stored?.synopsis,'Short summary',plainText), synopsisBn=pick(input.synopsisBn,stored?.synopsis_bn,'Bengali short summary',plainText);
+ requireValue(title.text.trim().length>0,'Enter the programme title in English.',400);
+ requireValue(titleBn.text.trim().length>0,'Enter the programme title in Bengali.',400);
+ requireValue((!title.changed||title.text.length<=TITLE_MAX) && (!titleBn.changed||titleBn.text.length<=TITLE_MAX),
+  `A programme title can be at most ${TITLE_MAX} characters.`,400);
+ return {title:title.text,titleBn:titleBn.text,synopsis:synopsis.text,synopsisBn:synopsisBn.text};
 }
 export async function upsertShow(user:User, input:ShowInput) {
  // The route checks this too; repeated so no other caller can skip it.
@@ -380,11 +386,12 @@ export async function deleteShow(user:User, id:string) {
  },true);
 }
 /**
- * Edits a programme. Only the fields sent change. `content` merges into the stored bilingual
- * content (programme-content.ts mergeProgrammeContent: a language or field left out is kept).
- * `version` (optional, from the editor) refuses a save made from an outdated copy with 409, so
- * one admin never silently overwrites another's newer edit. Prices, inventory and bookings are
- * changed only by the explicit fields that already did so (prices, status, allTogether).
+ * Edits a programme. Only the fields sent change, and a text sent unchanged is kept exactly as
+ * stored (programmeTexts). `content` merges into the stored bilingual content (programme-content.ts
+ * mergeProgrammeContent: a language or field left out is kept). `version` (optional, from the
+ * editor) refuses a save made from an outdated copy with 409, so one admin never silently
+ * overwrites another's newer edit. Prices, inventory and bookings are changed only by the
+ * explicit fields that already did so (prices, status, allTogether).
  */
 export async function updateShow(user:User, id:string, input:Record<string,unknown>) {
  assertCatalogueRole(user);
@@ -405,9 +412,7 @@ export async function updateShow(user:User, id:string, input:Record<string,unkno
   const runtime=input.runtime!==undefined?Number(input.runtime):show!.runtime;
   requireValue(Number.isInteger(runtime) && runtime>0,'Runtime must be a positive number of minutes.',400);
   const endsAt=new Date(startsAt.getTime()+runtime*60000);
-  const {title,titleBn,synopsis,synopsisBn}=programmeTexts({
-   title:input.title??show!.title, titleBn:input.titleBn??show!.title_bn, synopsis:input.synopsis??show!.synopsis, synopsisBn:input.synopsisBn??show!.synopsis_bn,
-  });
+  const {title,titleBn,synopsis,synopsisBn}=programmeTexts(input,show!);
   const troupe=String(input.troupe??show!.troupe);
   const genre=String(input.genre??show!.genre), language=String(input.language??show!.language);
   const artwork=input.artwork!==undefined?String(input.artwork):show!.artwork;

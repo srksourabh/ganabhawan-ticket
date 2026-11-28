@@ -15,9 +15,44 @@ export function jsonError(error: unknown): Response {
   return Response.json({ error: 'Something went wrong while processing your request. Please try again.', code: 'INTERNAL_ERROR' }, { status: 500 });
 }
 
-export async function readJson<T = unknown>(request: Request): Promise<T> {
+/**
+ * The request's JSON body. With `maxBytes`, a larger body is refused with 413 and
+ * `tooLargeMessage` (checked from Content-Length first, then while reading, so an oversized
+ * body is never buffered whole); nothing is truncated. Without it, unchanged behaviour.
+ */
+export async function readJson<T = unknown>(request: Request, limit?: { maxBytes: number; tooLargeMessage: string }): Promise<T> {
+  if (!limit) {
+    try {
+      return await request.json() as T;
+    } catch {
+      throw new AppError(400, 'Invalid JSON body.');
+    }
+  }
+  const tooLarge = () => new AppError(413, limit.tooLargeMessage, 'PAYLOAD_TOO_LARGE');
+  const declared = Number(request.headers.get('content-length') ?? '');
+  if (Number.isFinite(declared) && declared > limit.maxBytes) throw tooLarge();
+  if (!request.body) throw new AppError(400, 'Invalid JSON body.');
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit.maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   try {
-    return await request.json() as T;
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
   } catch {
     throw new AppError(400, 'Invalid JSON body.');
   }

@@ -11,10 +11,15 @@
  * Adding a new per-language text field later = one entry in PROGRAMME_TEXT_FIELDS (no migration):
  * older rows simply read it as empty.
  *
+ * Length: the full synopsis and the short summary have no character limit in either language.
+ * The only bound is the size of one save request (PROGRAMME_REQUEST_MAX_BYTES), a safeguard
+ * against oversized uploads that is refused with a clear message, never by truncating.
+ * Single-line fields (names, subtitle, credits) keep generous per-field limits.
+ *
  * Pure and isomorphic: used by the API (validation), the public catalogue and the admin editor.
  */
 import { AppError } from './errors';
-import { RICH_TEXT_MAX_LENGTH, cleanText, richTextToPlain, sanitizeRichText } from './rich-text';
+import { cleanText, richTextToPlain, sanitizeRichText } from './rich-text';
 
 export type ContentLanguage = 'en' | 'bn';
 export const CONTENT_LANGUAGES: readonly ContentLanguage[] = ['en', 'bn'];
@@ -41,13 +46,23 @@ export type ProgrammeContent = { v: 1 } & Record<ProgrammeTextField, Localized> 
 };
 
 export const CAST_NAME_MAX = 200;
-export const CREDIT_TEXT_MAX = 300;
-/** Abuse guards only (request size), far above any real programme. */
+/** A credit's role ("Lighting") and its names (which may list several people). */
+export const CREDIT_LABEL_MAX = 300;
+export const CREDIT_VALUE_MAX = 1000;
+/** Abuse guards only, far above any real programme. */
 export const CAST_MAX_ENTRIES = 500;
 export const CREDITS_MAX_ENTRIES = 100;
+/** Checked only when a title is changed, so an existing longer title never blocks other edits. */
 export const TITLE_MAX = 300;
-export const SUMMARY_MAX = 3000;
-const RAW_HTML_MAX = 200_000;
+
+/**
+ * Largest programme create/update request accepted (bytes of JSON): a safeguard against
+ * oversized uploads, not a synopsis limit. 2 MB holds about 600,000 Bengali or 2,000,000
+ * English characters of synopsis per save, far beyond any programme text.
+ */
+export const PROGRAMME_REQUEST_MAX_BYTES = 2 * 1024 * 1024;
+export const PROGRAMME_TOO_LARGE_MESSAGE =
+  'This programme is too large to save in one go: one save can hold up to 2 MB of text (about 600,000 Bengali or 2,000,000 English characters). Nothing was saved.';
 
 const LANGUAGE_NAME: Record<ContentLanguage, string> = { en: 'English', bn: 'Bengali' };
 const FIELD_NAME: Record<ProgrammeTextField, string> = {
@@ -124,11 +139,8 @@ function readSynopsis(raw: unknown, current: Localized, mode: Mode): Localized {
   for (const lang of CONTENT_LANGUAGES) {
     if (raw[lang] === undefined) continue;
     const label = `${LANGUAGE_NAME[lang]} full synopsis`;
-    const html = readString(raw[lang], mode, label);
-    if (mode === 'strict' && html.length > RAW_HTML_MAX) throw bad(`${label} is too long.`);
-    const clean = sanitizeRichText(html);
-    if (mode === 'strict' && clean.length > RICH_TEXT_MAX_LENGTH) throw bad(`${label} is too long (at most about ${Math.round(RICH_TEXT_MAX_LENGTH / 1000)}k characters of formatted text).`);
-    out[lang] = clean;
+    // No length limit: the whole request is bounded once (PROGRAMME_REQUEST_MAX_BYTES).
+    out[lang] = sanitizeRichText(readString(raw[lang], mode, label));
   }
   if (mode === 'strict') {
     for (const key of Object.keys(raw)) if (key !== 'en' && key !== 'bn') throw bad(`Full synopsis: unknown language "${key}". Use "en" or "bn".`);
@@ -179,8 +191,8 @@ function readCredits(raw: unknown, current: ProgrammeCredit[], mode: Mode): Prog
       if (mode === 'strict') throw bad(`${where} is not valid.`);
       return;
     }
-    const label = readLocalized(entry.label, emptyLocalized(), mode, `${where} role`, CREDIT_TEXT_MAX, singleLine);
-    const value = readLocalized(entry.value, emptyLocalized(), mode, `${where} name`, CREDIT_TEXT_MAX, singleLine);
+    const label = readLocalized(entry.label, emptyLocalized(), mode, `${where} role`, CREDIT_LABEL_MAX, singleLine);
+    const value = readLocalized(entry.value, emptyLocalized(), mode, `${where} name`, CREDIT_VALUE_MAX, singleLine);
     if (!hasText(label) && !hasText(value)) return; // empty row
     if (!hasText(label) || !hasText(value)) {
       if (mode === 'strict') throw bad(`${where}: enter both the role (e.g. Lighting) and the name, in English or Bengali.`);
