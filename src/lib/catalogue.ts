@@ -9,7 +9,7 @@ import { ZONES, zoneTemplate, type Zone } from './inventory-admin';
 import { ADMIN_POLICY } from './admin-policy';
 import { applyProgrammeInclusion, inclusionStates } from './programme-inclusion';
 import { assertDailyPriceShared, assertSeasonFinalPrice, loadZonePrices, seasonPricing, seasonProductPricing, type PricingZone } from './pricing';
-import { TITLE_MAX, emptyProgrammeContent, mergeProgrammeContent, normalizeProgrammeContent, plainText, singleLine } from './programme-content';
+import { TITLE_MAX, emptyProgrammeContent, hasProgrammeContent, mergeProgrammeContent, normalizeProgrammeContent, plainText, singleLine } from './programme-content';
 export async function catalogue() {
  const festival=(await query<Festival>('SELECT * FROM festivals ORDER BY created_at LIMIT 1'))[0];
  if(!festival) return {festival:null,shows:[],products:[],development:developmentAdaptersAllowed()};
@@ -85,8 +85,21 @@ export async function adminCatalogue() {
  COALESCE(jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'title_bn',s.title_bn,'starts_at',s.starts_at,'status',s.status) ORDER BY s.starts_at) FILTER (WHERE s.id IS NOT NULL),'[]'::jsonb) coverage
  FROM products p LEFT JOIN product_coverage pc ON pc.product_id=p.id LEFT JOIN pools i ON i.id=pc.pool_id LEFT JOIN shows s ON s.id=pc.show_id
  WHERE p.festival_id=$1 GROUP BY p.id ORDER BY p.price`,[festival.id]);
- return {festival,shows,products,development:developmentAdaptersAllowed()};
+ return {festival,shows,products,development:developmentAdaptersAllowed(),programmeContentReady:await programmeContentColumns()};
 }
+/**
+ * Whether migration 0013 (shows.programme_content and shows.version) is applied. Code ships by
+ * merging to main and the database is migrated separately, by hand, so either may come first:
+ * without the columns everything keeps working as before and only the new bilingual details
+ * (subtitle, credits, cast, full synopsis) cannot be saved yet (refused, never dropped).
+ */
+export async function programmeContentColumns(c?: Client): Promise<boolean> {
+ const sql=`SELECT count(*)::int n FROM information_schema.columns
+  WHERE table_schema=current_schema() AND table_name='shows' AND column_name IN ('programme_content','version')`;
+ const row=c?await one<{n:number}>(c,sql):(await query<{n:number}>(sql))[0];
+ return Number(row?.n??0)===2;
+}
+const CONTENT_NOT_READY='Programme details (subtitle, credits, cast and full synopsis) can be saved once the database update (migration 0013) is applied. Nothing was saved.';
 export async function inventory() { return query(`SELECT p.*, c.zone,c.ceiling,c.version capacity_version,c.row_count,s.id show_id,s.title,s.starts_at,
  (c.ceiling-(SELECT sum(allocation) FROM pools x WHERE x.capacity_id=c.id))::int reserve,
  (SELECT count(*)::int FROM admissions a JOIN entitlements e ON e.ticket_id=a.ticket_id AND e.show_id=a.show_id WHERE e.pool_id=p.id) admitted
@@ -281,10 +294,15 @@ export async function upsertShow(user:User, input:ShowInput) {
   const endsAt=new Date(startsAt.getTime()+input.runtime*60000);
   const salesClosesAt=input.salesClosesAt ? new Date(input.salesClosesAt) : defaultDailyClose(startsAt);
   requireValue(!Number.isNaN(salesClosesAt.getTime()),'Daily ticket sales need a valid closing time.',400);
-  const show=(await one<Show>(c,`INSERT INTO shows(festival_id,title,title_bn,troupe,synopsis,synopsis_bn,starts_at,ends_at,language,runtime,genre,artwork,status,sales_closes_at,programme_content)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-   [festival!.id,text.title,text.titleBn,input.troupe,text.synopsis,text.synopsisBn,startsAt.toISOString(),endsAt.toISOString(),
-    input.language??'Bengali',input.runtime,input.genre,input.artwork??'red',status,salesClosesAt.toISOString(),JSON.stringify(content)]))!;
+  const columns=`festival_id,title,title_bn,troupe,synopsis,synopsis_bn,starts_at,ends_at,language,runtime,genre,artwork,status,sales_closes_at`;
+  const values=[festival!.id,text.title,text.titleBn,input.troupe,text.synopsis,text.synopsisBn,startsAt.toISOString(),endsAt.toISOString(),
+   input.language??'Bengali',input.runtime,input.genre,input.artwork??'red',status,salesClosesAt.toISOString()];
+  // Before migration 0013 the programme is created as before; bilingual details wait for it.
+  const contentReady=await programmeContentColumns(c);
+  requireValue(contentReady||!hasProgrammeContent(content),CONTENT_NOT_READY,503);
+  const show=(contentReady
+   ? await one<Show>(c,`INSERT INTO shows(${columns},programme_content) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,[...values,JSON.stringify(content)])
+   : await one<Show>(c,`INSERT INTO shows(${columns}) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,values))!;
   // A new performance never joins an existing season ticket by itself: that would change
   // what season customers bought (and close season sales while the show is a draft). The
   // admin adds it explicitly (addShowToSeason), which is refused once the season has sales.
@@ -391,7 +409,8 @@ export async function deleteShow(user:User, id:string) {
  * mergeProgrammeContent: a language or field left out is kept). `version` (optional, from the
  * editor) refuses a save made from an outdated copy with 409, so one admin never silently
  * overwrites another's newer edit. Prices, inventory and bookings are changed only by the
- * explicit fields that already did so (prices, status, allTogether).
+ * explicit fields that already did so (prices, status, allTogether). Works before migration 0013
+ * too (programmeContentColumns): everything but the bilingual details can then be saved.
  */
 export async function updateShow(user:User, id:string, input:Record<string,unknown>) {
  assertCatalogueRole(user);
@@ -399,11 +418,14 @@ export async function updateShow(user:User, id:string, input:Record<string,unkno
  return transaction(async c=>{
   const show=await one<Show>(c,'SELECT * FROM shows WHERE id=$1 FOR UPDATE',[id]);
   requireValue(show,'Show not found.',404);
+  // SELECT * returns the 0013 columns only once the migration is applied.
+  const contentReady='programme_content' in show! && 'version' in show!;
   if(input.version!==undefined && input.version!==null) {
    requireValue(Number(input.version)===Number(show!.version??1),
     'Someone else saved changes to this programme after you opened it. Reload the programme to see the latest version, then make your changes again.',409);
   }
   const content=input.content===undefined?normalizeProgrammeContent(show!.programme_content):mergeProgrammeContent(show!.programme_content,input.content);
+  requireValue(contentReady||!hasProgrammeContent(content),CONTENT_NOT_READY,503);
   const status=String(input.status??show!.status);
   requireValue(['PUBLISHED','DRAFT','CANCELLED'].includes(status),'Invalid show status.',400);
   await assertShowTransition(c, user, show!, status, input.confirmCancellation === true);
@@ -421,10 +443,11 @@ export async function updateShow(user:User, id:string, input:Record<string,unkno
     : input.salesClosesAt ? new Date(String(input.salesClosesAt)) : defaultDailyClose(startsAt);
   requireValue(!Number.isNaN(salesClosesAt.getTime()),'Daily ticket sales need a valid closing time.',400);
   requireValue(troupe.trim().length>0 && genre.trim().length>0,'Troupe and genre are required.',400);
-  const updated=(await one<Show>(c,`UPDATE shows SET title=$1,title_bn=$2,troupe=$3,synopsis=$4,synopsis_bn=$5,starts_at=$6,ends_at=$7,runtime=$8,genre=$9,language=$10,status=$11,artwork=$12,sales_closes_at=$13,
-   programme_content=$15,version=version+1
-   WHERE id=$14 RETURNING *`,
-   [title,titleBn,troupe,synopsis,synopsisBn,startsAt.toISOString(),endsAt.toISOString(),runtime,genre,language,status,artwork,salesClosesAt.toISOString(),id,JSON.stringify(content)]))!;
+  const fields=`title=$1,title_bn=$2,troupe=$3,synopsis=$4,synopsis_bn=$5,starts_at=$6,ends_at=$7,runtime=$8,genre=$9,language=$10,status=$11,artwork=$12,sales_closes_at=$13`;
+  const values=[title,titleBn,troupe,synopsis,synopsisBn,startsAt.toISOString(),endsAt.toISOString(),runtime,genre,language,status,artwork,salesClosesAt.toISOString(),id];
+  const updated=(contentReady
+   ? await one<Show>(c,`UPDATE shows SET ${fields},programme_content=$15,version=version+1 WHERE id=$14 RETURNING *`,[...values,JSON.stringify(content)])
+   : await one<Show>(c,`UPDATE shows SET ${fields} WHERE id=$14 RETURNING *`,values))!;
   if (status === 'CANCELLED' && show!.status !== 'CANCELLED') await cancelShowSales(c, id, user.id);
   await applyProgrammeDetails(c, (show as Show & { festival_id: string }).festival_id, id, input.venue, input.prices);
   if(input.allTogether!==undefined) {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CAST_MAX_ENTRIES, CREDIT_VALUE_MAX, PROGRAMME_REQUEST_MAX_BYTES, contentGaps, emptyProgrammeContent,
+  CAST_MAX_ENTRIES, CREDIT_VALUE_MAX, PROGRAMME_REQUEST_MAX_BYTES, contentGaps, emptyProgrammeContent, hasProgrammeContent,
   mergeProgrammeContent, normalizeProgrammeContent, pickLocalized,
 } from '../src/lib/programme-content';
 import { SYNOPSIS_TEST_LENGTHS, longSynopsis } from './helpers/long-synopsis';
@@ -101,6 +101,15 @@ test('text fields are cleaned (one line, no control or bidi characters) but neve
   assert.equal(out.director.en, 'Koushik Sen');
   assert.equal(out.subtitle.bn, 'নয়ন নয়ন');
   assert.equal(out.adaptation.bn, 'র‍্যাব');
+});
+
+test('hasProgrammeContent tells empty content from written content', () => {
+  assert.equal(hasProgrammeContent(emptyProgrammeContent()), false);
+  assert.equal(hasProgrammeContent(normalizeProgrammeContent({})), false);
+  assert.equal(hasProgrammeContent(mergeProgrammeContent({}, { director: { bn: 'কৌশিক সেন' } })), true);
+  assert.equal(hasProgrammeContent(mergeProgrammeContent({}, { synopsis: { en: '<p>x</p>' } })), true);
+  assert.equal(hasProgrammeContent(mergeProgrammeContent({}, { cast: [{ name: { en: 'A' } }] })), true);
+  assert.equal(hasProgrammeContent(mergeProgrammeContent({}, { synopsis: { en: '<p><br></p>' }, cast: [{ name: { en: '' } }] })), false, 'blank rows and paragraphs are not content');
 });
 
 test('pickLocalized falls back to the other language (marked) and never invents text', () => {

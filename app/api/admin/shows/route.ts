@@ -8,8 +8,9 @@ const STAFF_ROLES = ['owner', 'inventory'] as const;
 export async function GET(): Promise<Response> {
   try {
     await authenticated([...STAFF_ROLES]);
-    const { shows } = await adminCatalogue();
-    return jsonOk({ shows });
+    const { shows, programmeContentReady } = await adminCatalogue();
+    // programmeContentReady: migration 0013 applied (bilingual details can be saved).
+    return jsonOk({ shows, programmeContentReady });
   } catch (error) {
     return jsonError(error);
   }

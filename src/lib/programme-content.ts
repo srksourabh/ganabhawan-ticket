@@ -245,6 +245,13 @@ export function mergeProgrammeContent(current: unknown, patch: unknown): Program
   return read(normalizeProgrammeContent(current), patch, 'strict');
 }
 
+/** Whether anything at all is written (any field, either language, cast or credits). */
+export function hasProgrammeContent(content: ProgrammeContent): boolean {
+  const filled = (value: Localized) => Boolean(value.en || value.bn);
+  return PROGRAMME_TEXT_FIELDS.some(({ key }) => filled(content[key]))
+    || filled(content.synopsis) || content.cast.length > 0 || content.credits.length > 0;
+}
+
 export interface PickedText { text: string; lang: ContentLanguage; fallback: boolean }
 
 /** The text for `locale`, or the other language's text when that one is empty (never invented). */

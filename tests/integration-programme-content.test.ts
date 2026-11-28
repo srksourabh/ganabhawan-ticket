@@ -2,13 +2,14 @@
  * Bilingual programme content end to end through the service layer and the database:
  * admin create / update (catalogue.ts) → shows.programme_content → the public catalogue read.
  * Also: legacy rows, authorization, validation, isolation between programmes, optimistic
- * concurrency, long synopses with no length limit, texts nobody edited kept byte for byte, and
- * that bookings, payments, tickets, prices and inventory are untouched by content edits.
- * Local database only.
+ * concurrency, long synopses with no length limit, texts nobody edited kept byte for byte,
+ * running before migration 0013, and that bookings, payments, tickets, prices and inventory are
+ * untouched by content edits. Local database only.
  */
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { FakeRazorpay } from './helpers/fake-razorpay';
 import { DB_AVAILABLE, checkoutSignature, makeFestival, makeShow, makeUser, resetDatabase, useLiveStagingEnv } from './helpers/fixtures';
 import { SYNOPSIS_TEST_LENGTHS, longSynopsis } from './helpers/long-synopsis';
@@ -321,4 +322,29 @@ test('drafts and their content are never served publicly', { skip }, async () =>
   assert.ok(!shows.some((s) => s.id === draft.id));
   assert.ok(!JSON.stringify(shows).includes('Secret draft'));
   assert.ok((await catalogue.adminCatalogue()).shows.some((s) => s.id === draft.id), 'admins still see it');
+});
+
+test('before migration 0013 everything keeps working; bilingual details are refused (never silently dropped)', { skip }, async () => {
+  const owner = await makeUser('owner');
+  const show = await makeShow({ title: 'Pre-migration play' });
+  await query('ALTER TABLE shows DROP CONSTRAINT IF EXISTS shows_programme_content_object; ALTER TABLE shows DROP COLUMN programme_content; ALTER TABLE shows DROP COLUMN version');
+  try {
+    assert.equal(await catalogue.programmeContentColumns(), false);
+    assert.equal((await catalogue.adminCatalogue()).programmeContentReady, false);
+    const pub = (await publicShow(show.showId))!;
+    assert.deepEqual(pub.programme_content!.cast, [], 'public page reads as no content');
+    // Ordinary edits, as the editor sends them (empty bilingual content included), still save.
+    const updated = await catalogue.updateShow(owner, show.showId, { title: 'Pre-migration play', titleBn: 'নাটক', runtime: 95, version: 1, content: { director: { en: '', bn: '' }, cast: [] } });
+    assert.equal(updated.runtime, 95);
+    await assert.rejects(catalogue.updateShow(owner, show.showId, { content: { director: { en: 'Koushik Sen' } } }),
+      (e: Error & { status?: number }) => e.status === 503 && /migration 0013/.test(e.message));
+    const created = await catalogue.upsertShow(owner, newShowInput({ title: 'Created before 0013' }));
+    assert.ok(created.id);
+    await assert.rejects(catalogue.upsertShow(owner, { ...newShowInput({ title: 'With details' }), content: MACBETH }),
+      (e: Error & { status?: number }) => e.status === 503);
+    await catalogue.updateShow(owner, show.showId, { status: 'CANCELLED', confirmCancellation: true });
+  } finally {
+    await query(readFileSync('db/migrations/0013_programme_content.sql', 'utf8').replace("SET LOCAL lock_timeout = '5s';", ''));
+  }
+  assert.equal(await catalogue.programmeContentColumns(), true);
 });
