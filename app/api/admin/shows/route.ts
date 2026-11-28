@@ -35,6 +35,8 @@ export async function POST(request: Request): Promise<Response> {
       prices: body.prices,
       // Excluded from All Together unless the admin ticks it (programme-inclusion.ts).
       allTogether: body.allTogether === true,
+      // English and Bengali subtitle, credits, cast and full synopsis (validated in catalogue.ts).
+      content: body.content,
     });
     return jsonOk(show, 201);
   } catch (error) {
