@@ -415,16 +415,27 @@ export default function CataloguePage() {
             )}
           </div>
 
-          <div className="pick">
-            <ProgrammeTitleCard
-              show={selectedShow}
-              locale={locale}
-              posterSrc={showStill(selectedShow, Math.max(0, shows.findIndex((s) => s.id === selectedShow.id)))}
-              genre={selectedShow.genre}
-              troupe={selectedShow.troupe}
-              when={new Date(selectedShow.starts_at).toLocaleString(dl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
-              whenIso={selectedShow.starts_at}
-            />
+          <article className="pick spotlight" aria-label={localized(selectedShow.title, selectedShow.title_bn, locale)}>
+            {/* 1 — the programme: identity and credits beside the story (stacked on phones, story before seats). */}
+            <div className="spotlight__grid">
+              <div className="spotlight__identity">
+                <ProgrammeTitleCard
+                  show={selectedShow}
+                  locale={locale}
+                  posterSrc={showStill(selectedShow, Math.max(0, shows.findIndex((s) => s.id === selectedShow.id)))}
+                  genre={selectedShow.genre}
+                  troupe={selectedShow.troupe}
+                  when={new Date(selectedShow.starts_at).toLocaleString(dl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
+                  whenIso={selectedShow.starts_at}
+                />
+                {/* Follows the header language switcher (LocaleProvider), like everything else on the page. */}
+                <ProgrammeDetails key={`${selectedShow.id}-credits`} show={selectedShow} locale={locale} parts="credits" />
+              </div>
+              <div className="spotlight__story">
+                <ProgrammeDetails key={`${selectedShow.id}-story`} show={selectedShow} locale={locale} parts="story" />
+              </div>
+            </div>
+
             <div className="pick__booking">
               <AuditoriumMap
                 compact
@@ -461,9 +472,7 @@ export default function CataloguePage() {
                 )}
               </div>
             </div>
-            {/* Follows the header language switcher (LocaleProvider), like everything else on the page. */}
-            <ProgrammeDetails key={selectedShow.id} show={selectedShow} locale={locale} />
-          </div>
+          </article>
 
           <div className="season-panel card">
             <div className="season-panel__copy">

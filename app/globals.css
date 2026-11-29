@@ -2211,3 +2211,101 @@ input:focus, select:focus, textarea:focus {
   .catalogue-page .pick-rail__arrow { width: 2.25rem; height: 2.25rem; }
   .catalogue-page .pick-rail__arrow span { font-size: 1.6rem; }
 }
+
+/* The selected programme: one editorial card. */
+.catalogue-page .spotlight {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 40px -24px rgba(24, 19, 17, 0.35);
+  background: #ffffff;
+}
+.catalogue-page .spotlight__grid {
+  display: grid;
+  gap: 0;
+}
+.catalogue-page .spotlight__identity { padding: 1.1rem 1.1rem 0.9rem; display: grid; gap: 0.9rem; align-content: start; }
+.catalogue-page .spotlight__story {
+  padding: 1rem 1.1rem 1.1rem;
+  background: linear-gradient(180deg, #fbf6ee, #fffdf9);
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 900px) {
+  .catalogue-page .spotlight__grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); }
+  .catalogue-page .spotlight__identity { padding: 1.6rem 1.6rem 1.4rem; }
+  .catalogue-page .spotlight__story { padding: 1.6rem 1.75rem; border-top: 0; border-left: 1px solid var(--border); }
+}
+
+/* Identity: poster beside title, subtitle, troupe and time. */
+.catalogue-page .spotlight .pick__title-card {
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: start;
+  gap: 0.9rem;
+  padding: 0;
+  border: 0;
+}
+.catalogue-page .spotlight .pick__poster {
+  /* The poster's own proportions (most are landscape): never cropped or stretched. */
+  aspect-ratio: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px -14px rgba(24, 19, 17, 0.6);
+  border: 1px solid rgba(24, 19, 17, 0.08);
+}
+.catalogue-page .spotlight .pick__genre {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-full);
+  background: var(--gold-light);
+  border: 1px solid var(--border-gold);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+}
+.catalogue-page .spotlight .pick__meta h3 {
+  font-size: clamp(1.4rem, 3.4vw, 2.2rem);
+  line-height: 1.12;
+  margin: 0.4rem 0 0.2rem;
+}
+.catalogue-page .spotlight .pick__subtitle { font-size: 1rem; margin-bottom: 0.35rem; color: var(--ink-light); }
+.catalogue-page .spotlight .pick__troupe { font-size: 0.86rem; margin-bottom: 0.4rem; }
+.catalogue-page .spotlight .pick__meta time {
+  display: inline-flex;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--burgundy-subtle);
+  color: var(--burgundy-text);
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+@media (min-width: 900px) {
+  .catalogue-page .spotlight .pick__title-card { grid-template-columns: 168px minmax(0, 1fr); gap: 1.25rem; }
+}
+
+/* Credits under the identity: compact two-column rows. */
+.catalogue-page .programme-info--credits { border-top: 1px solid var(--border); padding-top: 0.8rem; gap: 0.75rem; }
+.catalogue-page .programme-info--credits .programme-info__credits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem 1rem; }
+.catalogue-page .programme-info--credits .programme-info__credit dt { font-size: 0.66rem; }
+.catalogue-page .programme-info--credits .programme-info__credit dd { font-size: 0.9rem; }
+.catalogue-page .programme-info--credits .programme-info__heading { font-size: 1rem; }
+.catalogue-page .programme-info--credits .programme-info__cast { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+.catalogue-page .programme-info--credits .programme-info__cast li { padding: 0.3rem 0; font-size: 0.88rem; }
+
+/* The story: About the play, readable measure. */
+.catalogue-page .programme-info--story { border-top: 0; padding-top: 0; gap: 0.7rem; }
+.catalogue-page .programme-info--story .programme-info__eyebrow { color: var(--burgundy); }
+.catalogue-page .programme-info--story .programme-info__summary {
+  font-family: var(--font-heading);
+  font-size: 1.18rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+html[lang='bn'] .catalogue-page .programme-info--story .programme-info__summary { font-family: var(--font-bn); font-size: 1.02rem; line-height: 1.75; }
+.catalogue-page .programme-info--story .rich-text { max-width: 62ch; font-size: 0.96rem; }
+.catalogue-page .programme-info--story .programme-info__synopsis--collapsed { max-height: 13rem; }
+@media (max-width: 640px) {
+  .catalogue-page .programme-info--story .programme-info__synopsis--collapsed { max-height: 9.5rem; }
+  .catalogue-page .programme-info--story .programme-info__summary { font-size: 1.05rem; }
+}

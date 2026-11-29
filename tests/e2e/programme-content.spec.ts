@@ -195,7 +195,7 @@ test('the public programme page follows the header language switcher, across ref
   const before = await (await page.request.get('/api/catalogue')).json();
   await page.goto(`/catalogue?show=${showId}`);
   await setLanguage(page, 'en');
-  const info = page.locator('.programme-info');
+  const info = page.locator('.spotlight'); // credits and story are two .programme-info blocks inside the spotlight
   await expect(page.locator('.pick__meta h3')).toContainText(PROGRAMME);
   await expect(page.locator('.pick__subtitle')).toHaveText(EN.subtitle);
   for (const text of [EN.summary, EN.source, EN.adaptation, EN.director, ...EN.cast, EN.synopsis]) await expect(info).toContainText(text);
@@ -245,9 +245,9 @@ test('admin updates only the English synopsis, then only the Bengali one; the pu
   const visitor = await visitorContext.newPage();
   await visitor.goto(`/catalogue?show=${showId}`);
   await setLanguage(visitor, 'en');
-  await expect(visitor.locator('.programme-info')).toContainText(`Updated English ${stamp}.`);
+  await expect(visitor.locator('.spotlight')).toContainText(`Updated English ${stamp}.`);
   await setLanguage(visitor, 'bn');
-  await expect(visitor.locator('.programme-info')).toContainText(BN.synopsis);
+  await expect(visitor.locator('.spotlight')).toContainText(BN.synopsis);
 
   editor = await openEditor(page);
   await editor.getByRole('tab', { name: /বাংলা/ }).click();
@@ -257,9 +257,9 @@ test('admin updates only the English synopsis, then only the Bengali one; the pu
 
   await visitor.reload();
   await expect(visitor.locator('html')).toHaveAttribute('lang', 'bn');
-  await expect(visitor.locator('.programme-info')).toContainText(`হালনাগাদ বাংলা ${stamp}।`);
+  await expect(visitor.locator('.spotlight')).toContainText(`হালনাগাদ বাংলা ${stamp}।`);
   await setLanguage(visitor, 'en');
-  await expect(visitor.locator('.programme-info')).toContainText(`Updated English ${stamp}.`);
+  await expect(visitor.locator('.spotlight')).toContainText(`Updated English ${stamp}.`);
 
   // Every other programme's content, and all ticket products, are unchanged.
   const catalogueAfter = await (await page.request.get('/api/catalogue')).json();

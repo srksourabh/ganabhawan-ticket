@@ -68,7 +68,12 @@ const FIELD_LABEL = {
   director: 'programme.director',
 } as const;
 
-export default function ProgrammeDetails({ show, locale }: { show: ProgrammeShow; locale: Locale }) {
+/**
+ * `parts` lets a layout place the pieces apart (the catalogue puts the credits under the
+ * programme's identity and the story beside it): 'all' (default, as in the admin preview),
+ * 'credits' (credits and cast only) or 'story' (summary and full synopsis only).
+ */
+export default function ProgrammeDetails({ show, locale, parts = 'all' }: { show: ProgrammeShow; locale: Locale; parts?: 'all' | 'credits' | 'story' }) {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const id = useId();
   const [expanded, setExpanded] = useState(false);
@@ -98,14 +103,48 @@ export default function ProgrammeDetails({ show, locale }: { show: ProgrammeShow
   const synopsisHtml = synopsisPicked?.text ?? '';
   const collapsible = synopsisHtml ? richTextToPlain(synopsisHtml).length > COLLAPSE_AFTER : false;
 
-  if (!summary && credits.length === 0 && cast.length === 0 && !synopsisHtml) return null;
+  const showStory = parts !== 'credits';
+  const showCredits = parts !== 'story';
+  const hasStory = Boolean(summary || synopsisHtml);
+  const hasCredits = credits.length > 0 || cast.length > 0;
+  if ((!showStory || !hasStory) && (!showCredits || !hasCredits)) return null;
+
+  if (parts === 'credits') {
+    return (
+      <section className={`programme-info programme-info--${parts}`} aria-label={t('programme.credits')} lang={locale}>
+        {credits.length > 0 && (
+          <dl className="programme-info__credits">
+            {credits.map((credit, index) => (
+              <div key={`${credit.label}-${index}`} className="programme-info__credit">
+                <dt lang={credit.labelLang}>{credit.label}</dt>
+                <dd lang={langOf(credit.value, locale)}>{credit.value.text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {cast.length > 0 && (
+          <div className="programme-info__block">
+            <h4 className="programme-info__heading">{t('programme.cast')}</h4>
+            <ul className="programme-info__cast">
+              {cast.map((member, index) => (
+                <li key={`${member.name.text}-${index}`}>
+                  <span className="programme-info__cast-name" lang={langOf(member.name, locale)}>{member.name.text}</span>
+                  {member.role && <span className="programme-info__cast-role" lang={langOf(member.role, locale)}>{member.role.text}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
-    <section className="programme-info" aria-labelledby={`${id}-about`} lang={locale}>
+    <section className={`programme-info${parts === 'story' ? ' programme-info--story' : ''}`} aria-labelledby={`${id}-about`} lang={locale}>
       <h3 id={`${id}-about`} className="programme-info__eyebrow">{t('programme.about')}</h3>
       {summary && <p className="programme-info__summary" lang={langOf(summary, locale)}>{summary.text}</p>}
 
-      {credits.length > 0 && (
+      {showCredits && credits.length > 0 && (
         <dl className="programme-info__credits" aria-label={t('programme.credits')}>
           {credits.map((credit, index) => (
             <div key={`${credit.label}-${index}`} className="programme-info__credit">
@@ -116,7 +155,7 @@ export default function ProgrammeDetails({ show, locale }: { show: ProgrammeShow
         </dl>
       )}
 
-      {cast.length > 0 && (
+      {showCredits && cast.length > 0 && (
         <div className="programme-info__block">
           <h4 className="programme-info__heading">{t('programme.cast')}</h4>
           <ul className="programme-info__cast">
