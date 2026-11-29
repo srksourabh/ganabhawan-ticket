@@ -94,6 +94,10 @@ export default function SiteHeader() {
           </span>
         </Link>
 
+        {/* The one site-wide language switcher. Outside the collapsible <nav> so it stays visible on
+            phones too (inside it, it was hidden until the menu was opened). */}
+        <LocaleToggle />
+
         <button
           type="button"
           className="site-header__hamburger"
@@ -106,7 +110,6 @@ export default function SiteHeader() {
         </button>
 
         <nav id="site-header-nav" className={`site-header__nav${open ? ' site-header__nav--open' : ''}`}>
-          <LocaleToggle />
           <Link href="/catalogue" className="site-header__link" onClick={() => setOpen(false)}>{t('nav.programme')}</Link>
 
           {installPrompt && (

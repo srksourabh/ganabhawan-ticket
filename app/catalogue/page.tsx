@@ -10,8 +10,14 @@ import { dateLocale, localized, productDisplayName, zoneLabel, zoneWhere } from 
 import type { SeasonPricing } from '@/lib/pricing';
 import SeasonPrice from '@/components/SeasonPrice';
 import { performanceStatus, STATUS_KEY } from '@/lib/performance-status';
+import ProgrammeDetails, { ProgrammeTitleCard } from '@/components/ProgrammeDetails';
+import { pickLocalized } from '@/lib/programme-content';
 
-type Show = { id: string; title: string; title_bn: string; troupe: string; synopsis: string; synopsis_bn: string; starts_at: string; genre: string; artwork?: string };
+type Show = {
+  id: string; title: string; title_bn: string; troupe: string; synopsis: string; synopsis_bn: string; starts_at: string; genre: string; artwork?: string;
+  /** English and Bengali subtitle, credits, cast and full synopsis, as saved in the admin panel. */
+  programme_content?: unknown;
+};
 type Product = {
   id: string;
   name: string;
@@ -93,6 +99,28 @@ export default function CataloguePage() {
     return () => clearTimeout(timer);
   }, [query]);
 
+  // A programme can be opened directly: /catalogue?show=<id> (the URL follows the selection).
+  useEffect(() => {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get('show');
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (fromUrl) setSelectedShowId(fromUrl);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  function selectShow(id: string) {
+    setSelectedShowId(id);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('show', id);
+      window.history.replaceState(window.history.state, '', url);
+    } catch {
+      // ignore
+    }
+  }
+
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 3200);
@@ -110,7 +138,8 @@ export default function CataloguePage() {
     locale,
   );
 
-  const effectiveShowId = selectedShowId ?? shows[0]?.id ?? null;
+  // An unknown or no longer listed id (old link) falls back to the first programme.
+  const effectiveShowId = (selectedShowId && shows.some((show) => show.id === selectedShowId) ? selectedShowId : shows[0]?.id) ?? null;
   const selectedShow = shows.find((show) => show.id === effectiveShowId) ?? null;
 
   useEffect(() => {
@@ -267,19 +296,22 @@ export default function CataloguePage() {
             {visibleResults.map((result) => {
               const key = `${result.kind}-${result.productId || result.showId || result.title}`;
               if (result.kind === 'show' && result.showId) {
+                // The programme's own title and summary in the selected language (fallback: the other language).
+                const hit = shows.find((item) => item.id === result.showId);
+                const summary = hit ? pickLocalized({ en: hit.synopsis, bn: hit.synopsis_bn }, locale) : null;
                 return (
                   <button
                     key={key}
                     type="button"
                     className="card catalogue-search-hit"
                     onClick={() => {
-                      setSelectedShowId(result.showId!);
+                      selectShow(result.showId!);
                       setQuery('');
                       setResults([]);
                     }}
                   >
-                    <strong>{result.title}</strong>
-                    <p className="muted">{result.description}</p>
+                    <strong>{hit ? localized(hit.title, hit.title_bn, locale) : result.title}</strong>
+                    <p className="muted" lang={summary && summary.lang !== locale ? summary.lang : undefined}>{summary ? summary.text : result.description}</p>
                   </button>
                 );
               }
@@ -347,7 +379,7 @@ export default function CataloguePage() {
                   type="button"
                   role="tab"
                   aria-selected={effectiveShowId === show.id}
-                  onClick={() => setSelectedShowId(show.id)}
+                  onClick={() => selectShow(show.id)}
                   className={`show-rail${effectiveShowId === show.id ? ' show-rail--on' : ''}`}
                 >
                   <img src={showStill(show, index)} alt="" />
@@ -384,21 +416,15 @@ export default function CataloguePage() {
           </div>
 
           <div className="pick">
-            <div className="pick__title-card">
-              <img
-                className="pick__poster"
-                src={showStill(selectedShow, Math.max(0, shows.findIndex((s) => s.id === selectedShow.id)))}
-                alt={localized(selectedShow.title, selectedShow.title_bn, locale)}
-              />
-              <div className="pick__meta">
-                <p className="pick__genre">{selectedShow.genre}</p>
-                <h3>{localized(selectedShow.title, selectedShow.title_bn, locale)}</h3>
-                {selectedShow.troupe && <p className="pick__troupe">{selectedShow.troupe}</p>}
-                <time>
-                  {new Date(selectedShow.starts_at).toLocaleString(dl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
-                </time>
-              </div>
-            </div>
+            <ProgrammeTitleCard
+              show={selectedShow}
+              locale={locale}
+              posterSrc={showStill(selectedShow, Math.max(0, shows.findIndex((s) => s.id === selectedShow.id)))}
+              genre={selectedShow.genre}
+              troupe={selectedShow.troupe}
+              when={new Date(selectedShow.starts_at).toLocaleString(dl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
+              whenIso={selectedShow.starts_at}
+            />
             <div className="pick__booking">
               <AuditoriumMap
                 compact
@@ -435,6 +461,8 @@ export default function CataloguePage() {
                 )}
               </div>
             </div>
+            {/* Follows the header language switcher (LocaleProvider), like everything else on the page. */}
+            <ProgrammeDetails key={selectedShow.id} show={selectedShow} locale={locale} />
           </div>
 
           <div className="season-panel card">

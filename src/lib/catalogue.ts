@@ -9,13 +9,17 @@ import { ZONES, zoneTemplate, type Zone } from './inventory-admin';
 import { ADMIN_POLICY } from './admin-policy';
 import { applyProgrammeInclusion, inclusionStates } from './programme-inclusion';
 import { assertDailyPriceShared, assertSeasonFinalPrice, loadZonePrices, seasonPricing, seasonProductPricing, type PricingZone } from './pricing';
+import { TITLE_MAX, emptyProgrammeContent, hasProgrammeContent, mergeProgrammeContent, normalizeProgrammeContent, plainText, singleLine } from './programme-content';
 export async function catalogue() {
  const festival=(await query<Festival>('SELECT * FROM festivals ORDER BY created_at LIMIT 1'))[0];
  if(!festival) return {festival:null,shows:[],products:[],development:developmentAdaptersAllowed()};
  if(festival.status!=='PUBLISHED') {
   return {festival,shows:[],products:[],development:developmentAdaptersAllowed()};
  }
- const shows=await query<Show>("SELECT * FROM shows WHERE festival_id=$1 AND status='PUBLISHED' AND ends_at>now() ORDER BY starts_at",[festival.id]);
+ // Bilingual programme content (programme-content.ts) is read straight from the row on every
+ // request, normalised and its synopsis sanitized again, so an admin's save shows on the next load.
+ const shows=(await query<Show>("SELECT * FROM shows WHERE festival_id=$1 AND status='PUBLISHED' AND ends_at>now() ORDER BY starts_at",[festival.id]))
+  .map(s=>({...s,programme_content:normalizeProgrammeContent(s.programme_content)}));
  return {festival,shows,products:await publicProducts(festival.id),development:developmentAdaptersAllowed()};
 }
 type CoverageRow = Record<string, unknown> & CoveredPerformance & { product_id: string; show_id: string; title: string; title_bn: string; ends_at: string; cap_used: number };
@@ -74,14 +78,28 @@ export async function adminCatalogue() {
  if(!festival) return {festival:null,shows:[],products:[],development:developmentAdaptersAllowed()};
  const inclusion=await inclusionStates();
  // Each programme's All Together inclusion (programme-inclusion.ts): INCLUDED, EXCLUDED, PARTIAL or NO_PASS.
- const shows=(await query<Show>('SELECT * FROM shows WHERE festival_id=$1 ORDER BY starts_at',[festival.id])).map(s=>({...s,all_together:inclusion.get(s.id)??'NO_PASS'}));
+ const shows=(await query<Show>('SELECT * FROM shows WHERE festival_id=$1 ORDER BY starts_at',[festival.id]))
+  .map(s=>({...s,programme_content:normalizeProgrammeContent(s.programme_content),all_together:inclusion.get(s.id)??'NO_PASS'}));
  const products=await query<Product>(`SELECT p.*, GREATEST(0,LEAST(COALESCE(MIN(i.allocation-i.held-i.committed),0),
  COALESCE(p.cap-(SELECT COALESCE(sum(quantity),0) FROM bookings b WHERE b.product_id=p.id AND b.status IN ('HELD','PAYMENT_PENDING','CONFIRMED')),2147483647)))::int available,
  COALESCE(jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'title_bn',s.title_bn,'starts_at',s.starts_at,'status',s.status) ORDER BY s.starts_at) FILTER (WHERE s.id IS NOT NULL),'[]'::jsonb) coverage
  FROM products p LEFT JOIN product_coverage pc ON pc.product_id=p.id LEFT JOIN pools i ON i.id=pc.pool_id LEFT JOIN shows s ON s.id=pc.show_id
  WHERE p.festival_id=$1 GROUP BY p.id ORDER BY p.price`,[festival.id]);
- return {festival,shows,products,development:developmentAdaptersAllowed()};
+ return {festival,shows,products,development:developmentAdaptersAllowed(),programmeContentReady:await programmeContentColumns()};
 }
+/**
+ * Whether migration 0013 (shows.programme_content and shows.version) is applied. Code ships by
+ * merging to main and the database is migrated separately, by hand, so either may come first:
+ * without the columns everything keeps working as before and only the new bilingual details
+ * (subtitle, credits, cast, full synopsis) cannot be saved yet (refused, never dropped).
+ */
+export async function programmeContentColumns(c?: Client): Promise<boolean> {
+ const sql=`SELECT count(*)::int n FROM information_schema.columns
+  WHERE table_schema=current_schema() AND table_name='shows' AND column_name IN ('programme_content','version')`;
+ const row=c?await one<{n:number}>(c,sql):(await query<{n:number}>(sql))[0];
+ return Number(row?.n??0)===2;
+}
+const CONTENT_NOT_READY='Programme details (subtitle, credits, cast and full synopsis) can be saved once the database update (migration 0013) is applied. Nothing was saved.';
 export async function inventory() { return query(`SELECT p.*, c.zone,c.ceiling,c.version capacity_version,c.row_count,s.id show_id,s.title,s.starts_at,
  (c.ceiling-(SELECT sum(allocation) FROM pools x WHERE x.capacity_id=c.id))::int reserve,
  (SELECT count(*)::int FROM admissions a JOIN entitlements e ON e.ticket_id=a.ticket_id AND e.show_id=a.show_id WHERE e.pool_id=p.id) admitted
@@ -195,7 +213,10 @@ export async function updateFestival(user:User,input:Record<string,unknown>) {
  },true);
 }
 export interface ShowInput {
+ /** Title in English and Bengali (both required). synopsis / synopsisBn: the short summary (optional). */
  title:string; titleBn:string; troupe:string; synopsis:string; synopsisBn:string;
+ /** Bilingual subtitle, credits, cast and full synopsis (programme-content.ts). Omitted = empty. */
+ content?:unknown;
  startsAt:string; runtime:number; genre:string; language?:string; artwork?:string; status?:string;
  salesClosesAt?:string;
  /** Any theatre name. Saved on the festival, which is what customers see. */
@@ -232,12 +253,39 @@ async function applyProgrammeDetails(c: Client, festivalId: string, showId: stri
   await c.query("UPDATE products SET price=$1, version=version+1 WHERE show_id=$2 AND kind='DAILY' AND category=$3", [prices[zone], showId, zone]);
  }
 }
+/**
+ * Title (required in English and in Bengali) and the optional short summary. A value that was
+ * not sent, or sent unchanged, is kept exactly as stored (byte for byte), so saving a programme
+ * never rewrites text nobody edited. A changed value is cleaned (control characters removed;
+ * titles on one line, trimmed) and never normalised or translated. The short summary has no
+ * length limit (older programmes may hold a long synopsis there); a changed title is at most
+ * TITLE_MAX characters. A missing Bengali title is refused rather than copied from English.
+ */
+type ProgrammeTexts = {title:string;titleBn:string;synopsis:string;synopsisBn:string};
+function programmeTexts(input:{title?:unknown;titleBn?:unknown;synopsis?:unknown;synopsisBn?:unknown}, stored?:{title:string;title_bn:string;synopsis:string;synopsis_bn:string}):ProgrammeTexts {
+ const pick=(value:unknown,current:string|undefined,label:string,clean:(text:string)=>string)=>{
+  if(value===undefined||value===null) return {text:current??'',changed:false};
+  requireValue(typeof value==='string',`${label} must be text.`,400);
+  if(current!==undefined && value===current) return {text:current,changed:false};
+  return {text:clean(value as string),changed:true};
+ };
+ const title=pick(input.title,stored?.title,'Title',singleLine), titleBn=pick(input.titleBn,stored?.title_bn,'Bengali title',singleLine);
+ const synopsis=pick(input.synopsis,stored?.synopsis,'Short summary',plainText), synopsisBn=pick(input.synopsisBn,stored?.synopsis_bn,'Bengali short summary',plainText);
+ requireValue(title.text.trim().length>0,'Enter the programme title in English.',400);
+ requireValue(titleBn.text.trim().length>0,'Enter the programme title in Bengali.',400);
+ requireValue((!title.changed||title.text.length<=TITLE_MAX) && (!titleBn.changed||titleBn.text.length<=TITLE_MAX),
+  `A programme title can be at most ${TITLE_MAX} characters.`,400);
+ return {title:title.text,titleBn:titleBn.text,synopsis:synopsis.text,synopsisBn:synopsisBn.text};
+}
 export async function upsertShow(user:User, input:ShowInput) {
+ // The route checks this too; repeated so no other caller can skip it.
+ assertCatalogueRole(user);
+ const text=programmeTexts(input);
+ const content=input.content===undefined?emptyProgrammeContent():mergeProgrammeContent({},input.content);
  return transaction(async c=>{
   const festival=await one<Festival>(c,'SELECT * FROM festivals LIMIT 1 FOR UPDATE');
   requireValue(festival,'Create the festival before adding shows.',404);
-  requireValue(!!input.title?.trim() && !!input.titleBn?.trim() && !!input.troupe?.trim() && !!input.synopsis?.trim() && !!input.synopsisBn?.trim() && !!input.genre?.trim(),
-   'Title, troupe, synopsis and genre are required.',400);
+  requireValue(!!input.troupe?.trim() && !!input.genre?.trim(),'Troupe and genre are required.',400);
   const startsAt=new Date(input.startsAt);
   requireValue(!Number.isNaN(startsAt.getTime()),'A valid start time is required.',400);
   requireValue(Number.isInteger(input.runtime) && input.runtime>0,'Runtime must be a positive number of minutes.',400);
@@ -246,10 +294,15 @@ export async function upsertShow(user:User, input:ShowInput) {
   const endsAt=new Date(startsAt.getTime()+input.runtime*60000);
   const salesClosesAt=input.salesClosesAt ? new Date(input.salesClosesAt) : defaultDailyClose(startsAt);
   requireValue(!Number.isNaN(salesClosesAt.getTime()),'Daily ticket sales need a valid closing time.',400);
-  const show=(await one<Show>(c,`INSERT INTO shows(festival_id,title,title_bn,troupe,synopsis,synopsis_bn,starts_at,ends_at,language,runtime,genre,artwork,status,sales_closes_at)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-   [festival!.id,input.title,input.titleBn,input.troupe,input.synopsis,input.synopsisBn,startsAt.toISOString(),endsAt.toISOString(),
-    input.language??'Bengali',input.runtime,input.genre,input.artwork??'red',status,salesClosesAt.toISOString()]))!;
+  const columns=`festival_id,title,title_bn,troupe,synopsis,synopsis_bn,starts_at,ends_at,language,runtime,genre,artwork,status,sales_closes_at`;
+  const values=[festival!.id,text.title,text.titleBn,input.troupe,text.synopsis,text.synopsisBn,startsAt.toISOString(),endsAt.toISOString(),
+   input.language??'Bengali',input.runtime,input.genre,input.artwork??'red',status,salesClosesAt.toISOString()];
+  // Before migration 0013 the programme is created as before; bilingual details wait for it.
+  const contentReady=await programmeContentColumns(c);
+  requireValue(contentReady||!hasProgrammeContent(content),CONTENT_NOT_READY,503);
+  const show=(contentReady
+   ? await one<Show>(c,`INSERT INTO shows(${columns},programme_content) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,[...values,JSON.stringify(content)])
+   : await one<Show>(c,`INSERT INTO shows(${columns}) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,values))!;
   // A new performance never joins an existing season ticket by itself: that would change
   // what season customers bought (and close season sales while the show is a draft). The
   // admin adds it explicitly (addShowToSeason), which is refused once the season has sales.
@@ -263,7 +316,7 @@ export async function upsertShow(user:User, input:ShowInput) {
    await c.query("INSERT INTO pools(capacity_id,kind,allocation,row_start,row_end) VALUES($1,'SEASON',$2,1,$3)",
     [capacity.id,season,capacity.row_count]);
    const dailyProduct=(await one<Product>(c,`INSERT INTO products(festival_id,name,name_bn,category,kind,price,show_id,enabled) VALUES($1,$2,$3,$4,'DAILY',$5,$6,$7) RETURNING *`,
-    [festival!.id,`${input.title} \u2013 ${zone}`,`${input.titleBn} \u2013 ${zone}`,zone,price,show.id,enabled]))!;
+    [festival!.id,`${text.title} \u2013 ${zone}`,`${text.titleBn} \u2013 ${zone}`,zone,price,show.id,enabled]))!;
    await c.query('INSERT INTO product_coverage(product_id,show_id,pool_id) VALUES($1,$2,$3)',[dailyProduct.id,show.id,dailyPool.id]);
   }
   await applyProgrammeDetails(c, festival!.id, show.id, input.venue, input.prices);
@@ -278,7 +331,7 @@ export async function upsertShow(user:User, input:ShowInput) {
     [show.id],
   );
   await audit(c,user.id,'show.create',show.id,input);
-  return show;
+  return {...show,programme_content:normalizeProgrammeContent(show.programme_content)};
  },true);
 }
 /**
@@ -350,10 +403,29 @@ export async function deleteShow(user:User, id:string) {
   return {deleted:true,id};
  },true);
 }
+/**
+ * Edits a programme. Only the fields sent change, and a text sent unchanged is kept exactly as
+ * stored (programmeTexts). `content` merges into the stored bilingual content (programme-content.ts
+ * mergeProgrammeContent: a language or field left out is kept). `version` (optional, from the
+ * editor) refuses a save made from an outdated copy with 409, so one admin never silently
+ * overwrites another's newer edit. Prices, inventory and bookings are changed only by the
+ * explicit fields that already did so (prices, status, allTogether). Works before migration 0013
+ * too (programmeContentColumns): everything but the bilingual details can then be saved.
+ */
 export async function updateShow(user:User, id:string, input:Record<string,unknown>) {
+ assertCatalogueRole(user);
+ requireValue(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),'Show not found.',404);
  return transaction(async c=>{
   const show=await one<Show>(c,'SELECT * FROM shows WHERE id=$1 FOR UPDATE',[id]);
   requireValue(show,'Show not found.',404);
+  // SELECT * returns the 0013 columns only once the migration is applied.
+  const contentReady='programme_content' in show! && 'version' in show!;
+  if(input.version!==undefined && input.version!==null) {
+   requireValue(Number(input.version)===Number(show!.version??1),
+    'Someone else saved changes to this programme after you opened it. Reload the programme to see the latest version, then make your changes again.',409);
+  }
+  const content=input.content===undefined?normalizeProgrammeContent(show!.programme_content):mergeProgrammeContent(show!.programme_content,input.content);
+  requireValue(contentReady||!hasProgrammeContent(content),CONTENT_NOT_READY,503);
   const status=String(input.status??show!.status);
   requireValue(['PUBLISHED','DRAFT','CANCELLED'].includes(status),'Invalid show status.',400);
   await assertShowTransition(c, user, show!, status, input.confirmCancellation === true);
@@ -362,20 +434,20 @@ export async function updateShow(user:User, id:string, input:Record<string,unkno
   const runtime=input.runtime!==undefined?Number(input.runtime):show!.runtime;
   requireValue(Number.isInteger(runtime) && runtime>0,'Runtime must be a positive number of minutes.',400);
   const endsAt=new Date(startsAt.getTime()+runtime*60000);
-  const title=String(input.title??show!.title), titleBn=String(input.titleBn??show!.title_bn);
+  const {title,titleBn,synopsis,synopsisBn}=programmeTexts(input,show!);
   const troupe=String(input.troupe??show!.troupe);
-  const synopsis=String(input.synopsis??show!.synopsis), synopsisBn=String(input.synopsisBn??show!.synopsis_bn);
   const genre=String(input.genre??show!.genre), language=String(input.language??show!.language);
   const artwork=input.artwork!==undefined?String(input.artwork):show!.artwork;
   const salesClosesAt=input.salesClosesAt===undefined && show!.sales_closes_at
     ? new Date(show!.sales_closes_at)
     : input.salesClosesAt ? new Date(String(input.salesClosesAt)) : defaultDailyClose(startsAt);
   requireValue(!Number.isNaN(salesClosesAt.getTime()),'Daily ticket sales need a valid closing time.',400);
-  requireValue(title.trim().length>0 && titleBn.trim().length>0 && troupe.trim().length>0 && synopsis.trim().length>0 && synopsisBn.trim().length>0 && genre.trim().length>0,
-   'Title, troupe, synopsis and genre are required.',400);
-  const updated=(await one<Show>(c,`UPDATE shows SET title=$1,title_bn=$2,troupe=$3,synopsis=$4,synopsis_bn=$5,starts_at=$6,ends_at=$7,runtime=$8,genre=$9,language=$10,status=$11,artwork=$12,sales_closes_at=$13
-   WHERE id=$14 RETURNING *`,
-   [title,titleBn,troupe,synopsis,synopsisBn,startsAt.toISOString(),endsAt.toISOString(),runtime,genre,language,status,artwork,salesClosesAt.toISOString(),id]))!;
+  requireValue(troupe.trim().length>0 && genre.trim().length>0,'Troupe and genre are required.',400);
+  const fields=`title=$1,title_bn=$2,troupe=$3,synopsis=$4,synopsis_bn=$5,starts_at=$6,ends_at=$7,runtime=$8,genre=$9,language=$10,status=$11,artwork=$12,sales_closes_at=$13`;
+  const values=[title,titleBn,troupe,synopsis,synopsisBn,startsAt.toISOString(),endsAt.toISOString(),runtime,genre,language,status,artwork,salesClosesAt.toISOString(),id];
+  const updated=(contentReady
+   ? await one<Show>(c,`UPDATE shows SET ${fields},programme_content=$15,version=version+1 WHERE id=$14 RETURNING *`,[...values,JSON.stringify(content)])
+   : await one<Show>(c,`UPDATE shows SET ${fields} WHERE id=$14 RETURNING *`,values))!;
   if (status === 'CANCELLED' && show!.status !== 'CANCELLED') await cancelShowSales(c, id, user.id);
   await applyProgrammeDetails(c, (show as Show & { festival_id: string }).festival_id, id, input.venue, input.prices);
   if(input.allTogether!==undefined) {
@@ -385,6 +457,6 @@ export async function updateShow(user:User, id:string, input:Record<string,unkno
    if((wanted && current!=='INCLUDED') || (!wanted && (current==='INCLUDED' || current==='PARTIAL'))) await applyProgrammeInclusion(c,user.id,id,wanted);
   }
   await audit(c,user.id,'show.update',id,input);
-  return updated;
+  return {...updated,programme_content:normalizeProgrammeContent(updated.programme_content)};
  },true);
 }

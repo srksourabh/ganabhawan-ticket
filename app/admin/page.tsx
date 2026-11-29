@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AUDITORIUM_HOUSE, AUDITORIUM_PHOTO } from '@/lib/brand';
-import { defaultDailyClose } from '@/lib/availability';
+import { fromLocalInput, toLocalInput } from '@/lib/ist-input';
+import { contentGaps } from '@/lib/programme-content';
+import ProgrammeEditor, { type EditorShow } from '@/components/admin/ProgrammeEditor';
 import InventoryPanel from '@/components/admin/InventoryPanel';
 import AvailabilityPanel from '@/components/admin/AvailabilityPanel';
 import SeasonsPanel from '@/components/admin/SeasonsPanel';
@@ -60,6 +62,9 @@ type Show = {
   sales_closes_at?: string | null;
   /** All Together — Every Play inclusion (programme-inclusion.ts), from /api/admin/shows. */
   all_together?: 'INCLUDED' | 'EXCLUDED' | 'PARTIAL' | 'NO_PASS';
+  /** English and Bengali subtitle, credits, cast and full synopsis (programme-content.ts). */
+  programme_content?: unknown;
+  version?: number;
 };
 
 const INCLUSION_LABEL: Record<NonNullable<Show['all_together']>, string> = {
@@ -80,44 +85,6 @@ type Product = {
 };
 
 const money = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`;
-const PROGRAMME_ZONES = ['Premier', 'Superior', 'Balcony'] as const;
-
-/** Rupee inputs on the drama form, stored as paise. A blank zone is left unchanged. */
-function zonePrices(form: FormData) {
-  const prices: Partial<Record<(typeof PROGRAMME_ZONES)[number], number>> = {};
-  for (const zone of PROGRAMME_ZONES) {
-    const raw = String(form.get(`price${zone}`) || '').trim();
-    if (!raw) continue;
-    const rupees = Number(raw);
-    if (!Number.isFinite(rupees) || rupees < 0) continue;
-    prices[zone] = Math.round(rupees * 100);
-  }
-  return prices;
-}
-
-/** Format a timestamptz for datetime-local using Asia/Kolkata wall clock. */
-function toLocalInput(iso: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(iso));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value || '00';
-  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
-}
-
-/** Interpret datetime-local as IST and store UTC ISO. */
-function fromLocalInput(value: string) {
-  const m = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
-  if (!m) return new Date(value).toISOString();
-  const [, y, mo, d, h, mi] = m;
-  return new Date(`${y}-${mo}-${d}T${h}:${mi}:00+05:30`).toISOString();
-}
-
 function isPosterUrl(artwork: string) {
   return artwork.startsWith('/') || artwork.startsWith('http');
 }
@@ -135,7 +102,10 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [editingShow, setEditingShow] = useState<Show | null>(null);
   const [creating, setCreating] = useState(false);
-  const [posterPreview, setPosterPreview] = useState('');
+  /** The programme editor has unsaved changes: leaving it (another drama, another tab) asks first. */
+  const [editorDirty, setEditorDirty] = useState(false);
+  /** Migration 0013 applied (bilingual programme details can be saved); from /api/admin/shows. */
+  const [contentReady, setContentReady] = useState(true);
   const [theaterUpload] = useState('');
   const [inclusionFilter, setInclusionFilter] = useState<'all' | 'included' | 'excluded'>('all');
   const [deletingShow, setDeletingShow] = useState<Show | null>(null);
@@ -186,7 +156,9 @@ export default function AdminPage() {
       return;
     }
     setFestival((await fRes.json()).festival);
-    setShows((await sRes.json()).shows || []);
+    const showsBody = await sRes.json();
+    setShows(showsBody.shows || []);
+    setContentReady(showsBody.programmeContentReady !== false);
     setProducts((await pRes.json()).products || []);
   }, [router]);
 
@@ -195,16 +167,8 @@ export default function AdminPage() {
     load().catch(() => setAllowed(false));
   }, [load]);
 
-  async function uploadPoster(file: File): Promise<string | null> {
-    const form = new FormData();
-    form.append('file', file);
-    const res = await fetch('/api/admin/upload', { method: 'POST', body: form });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(data.error || 'Poster upload failed.');
-      return null;
-    }
-    return data.url as string;
+  function confirmLeaveEditor() {
+    return !editorDirty || window.confirm('You have unsaved changes to a programme. Discard them?');
   }
 
   async function saveFestival(event: React.FormEvent<HTMLFormElement>) {
@@ -243,13 +207,6 @@ export default function AdminPage() {
     await load();
   }
 
-  /** New drama: included only if ticked. Edit: only a change is sent (a partly included programme stays as it is). */
-  function allTogetherChoice(checked: boolean): { allTogether?: boolean } {
-    if (creating) return { allTogether: checked };
-    const initial = editingShow?.all_together === 'INCLUDED';
-    return checked === initial ? {} : { allTogether: checked };
-  }
-
   /** Include or exclude one programme in All Together (new purchases only; existing passes keep their programmes). */
   async function setInclusion(show: Show, include: boolean) {
     setBusy(true); setMessage(''); setError('');
@@ -265,68 +222,15 @@ export default function AdminPage() {
     await load();
   }
 
-  async function saveShow(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setMessage('');
+  /** Programme editor saved (ProgrammeEditor): a new programme stays open for editing; the list refreshes. */
+  function programmeSaved(saved: EditorShow, note: string, created: boolean) {
     setError('');
-    const form = new FormData(event.currentTarget);
-    let artwork = String(form.get('artwork') || posterPreview || editingShow?.artwork || '');
-    const file = form.get('posterFile');
-    if (file instanceof File && file.size > 0) {
-      const url = await uploadPoster(file);
-      if (!url) {
-        setBusy(false);
-        return;
-      }
-      artwork = url;
+    setMessage(note);
+    if (created) {
+      setCreating(false);
+      setEditingShow(saved as Show);
     }
-    const payload = {
-      title: String(form.get('title') || ''),
-      titleBn: String(form.get('titleBn') || form.get('title') || ''),
-      troupe: String(form.get('troupe') || ''),
-      synopsis: String(form.get('synopsis') || 'Programme details to follow.'),
-      synopsisBn: String(form.get('synopsisBn') || form.get('synopsis') || 'বিস্তারিত শীঘ্রই।'),
-      startsAt: fromLocalInput(String(form.get('startsAt') || '')),
-      salesClosesAt: String(form.get('salesClosesAt') || '') ? fromLocalInput(String(form.get('salesClosesAt'))) : '',
-      runtime: Number(form.get('runtime') || 90),
-      genre: String(form.get('genre') || 'Drama'),
-      language: String(form.get('language') || 'Bengali'),
-      status: String(form.get('status') || 'DRAFT'),
-      artwork: artwork || 'red',
-      venue: String(form.get('venue') || ''),
-      prices: zonePrices(form),
-      // Sent only when chosen on a new drama or changed on an edit, so other edits never alter inclusion.
-      ...allTogetherChoice(form.get('allTogether') === 'on'),
-      confirmCancellation: false,
-    };
-    if (!creating && payload.status === 'CANCELLED' && editingShow?.status !== 'CANCELLED') {
-      const typed = window.prompt(
-        `Cancelling "${editingShow?.title}" voids every ticket and starts full refunds immediately. This cannot be undone.\n\nType the performance title to confirm:`,
-      );
-      if ((typed ?? '').trim() !== (editingShow?.title ?? '').trim()) {
-        setBusy(false);
-        setError('Cancellation not confirmed. Nothing was changed.');
-        return;
-      }
-      payload.confirmCancellation = true;
-    }
-    const res = await fetch(creating ? '/api/admin/shows' : `/api/admin/shows/${editingShow?.id}`, {
-      method: creating ? 'POST' : 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setError(data.error || 'Could not save performance.');
-      return;
-    }
-    setMessage(creating ? 'Drama created with Daily ticket products.' : 'Drama updated.');
-    setCreating(false);
-    setEditingShow(null);
-    setPosterPreview('');
-    await load();
+    void load().catch(() => undefined);
   }
 
   /** The server decides: only a programme with no sales, holds, tickets, ledger or scans is deleted (catalogue.ts deleteShow). */
@@ -416,7 +320,7 @@ export default function AdminPage() {
               role="tab"
               aria-selected={tab === id}
               className={tab === id ? 'btn btn--primary' : 'btn btn--ghost'}
-              onClick={() => setTab(id)}
+              onClick={() => { if (id !== tab && confirmLeaveEditor()) setTab(id); }}
             >
               {label}
             </button>
@@ -505,9 +409,9 @@ export default function AdminPage() {
               type="button"
               className="btn btn--primary"
               onClick={() => {
+                if (!confirmLeaveEditor()) return;
                 setCreating(true);
                 setEditingShow(null);
-                setPosterPreview('');
               }}
             >
               New drama
@@ -515,122 +419,15 @@ export default function AdminPage() {
           </div>
 
           {(creating || editingShow) && (
-            <form className="card stack" key={editingShow?.id ?? 'new'} onSubmit={saveShow}>
-              <h3 className="h3">{creating ? 'New drama' : `Edit · ${editingShow?.title}`}</h3>
-              <div className="admin__grid-2">
-                <label className="field">
-                  <span>Drama title</span>
-                  <input name="title" defaultValue={editingShow?.title || ''} required />
-                </label>
-                <label className="field">
-                  <span>Title (Bengali)</span>
-                  <input name="titleBn" defaultValue={editingShow?.title_bn || ''} lang="bn" />
-                </label>
-                <label className="field">
-                  <span>Troupe / company</span>
-                  <input name="troupe" defaultValue={editingShow?.troupe || ''} required />
-                </label>
-                <label className="field">
-                  <span>Date & time (IST)</span>
-                  <input name="startsAt" type="datetime-local" defaultValue={editingShow ? toLocalInput(editingShow.starts_at) : ''} required />
-                </label>
-                <label className="field">
-                  <span>Daily tickets close (IST)</span>
-                  <input name="salesClosesAt" type="datetime-local" defaultValue={editingShow ? toLocalInput(editingShow.sales_closes_at || defaultDailyClose(editingShow.starts_at).toISOString()) : ''} />
-                </label>
-                <label className="field">
-                  <span>Runtime (minutes)</span>
-                  <input name="runtime" type="number" min={1} defaultValue={editingShow?.runtime || 90} required />
-                </label>
-                <label className="field">
-                  <span>Genre</span>
-                  <input name="genre" defaultValue={editingShow?.genre || 'Drama'} />
-                </label>
-                <label className="field">
-                  <span>Language</span>
-                  <input name="language" defaultValue={editingShow?.language || 'Bengali'} />
-                </label>
-                <label className="field">
-                  <span>Status</span>
-                  <select name="status" defaultValue={editingShow?.status || 'PUBLISHED'}>
-                    {['DRAFT', 'PUBLISHED', 'CANCELLED'].map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </label>
-              </div>
-              <fieldset className="card stack stack--sm" style={{ margin: 0 }}>
-                <legend className="h3" style={{ fontSize: '1rem' }}>All Together — Every Play</legend>
-                <label className="field field--check">
-                  <input
-                    name="allTogether"
-                    type="checkbox"
-                    defaultChecked={editingShow?.all_together === 'INCLUDED'}
-                    disabled={editingShow?.all_together === 'NO_PASS' || (creating && shows[0]?.all_together === 'NO_PASS')}
-                    aria-describedby="all-together-help"
-                  />
-                  <span>Include this programme in All Together</span>
-                </label>
-                <p id="all-together-help" className="muted" style={{ margin: 0 }}>
-                  Customers purchasing All Together will receive access to this programme. It applies to new purchases; passes already
-                  bought keep their programmes (existing holders gain a programme only by an explicit, audited amendment). New programmes
-                  are not included unless ticked.
-                </p>
-              </fieldset>
-              <label className="field">
-                <span>Synopsis</span>
-                <textarea name="synopsis" rows={3} defaultValue={editingShow?.synopsis || ''} />
-              </label>
-              <label className="field">
-                <span>Synopsis (Bengali)</span>
-                <textarea name="synopsisBn" rows={3} defaultValue={editingShow?.synopsis_bn || ''} lang="bn" />
-              </label>
-              <div className="admin__grid-2">
-                <label className="field">
-                  <span>Poster image</span>
-                  <input
-                    name="posterFile"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      setBusy(true);
-                      const url = await uploadPoster(file);
-                      setBusy(false);
-                      if (url) setPosterPreview(url);
-                    }}
-                  />
-                </label>
-                <label className="field">
-                  <span>Or poster URL</span>
-                  <input
-                    name="artwork"
-                    defaultValue={isPosterUrl(editingShow?.artwork || '') ? editingShow?.artwork : ''}
-                    placeholder="/api/posters/… or https://…"
-                    onChange={(e) => setPosterPreview(e.target.value)}
-                  />
-                </label>
-              </div>
-              {(posterPreview || (editingShow && isPosterUrl(editingShow.artwork))) && (
-                <div className="admin__poster-preview">
-                  { }
-                  <img src={posterPreview || editingShow!.artwork} alt="Drama poster preview" />
-                </div>
-              )}
-              <div className="admin__row">
-                <button className="btn btn--primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save drama'}</button>
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => {
-                    setCreating(false);
-                    setEditingShow(null);
-                    setPosterPreview('');
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
+            <ProgrammeEditor
+              key={editingShow?.id ?? 'new'}
+              show={editingShow}
+              allTogetherUnavailable={editingShow ? editingShow.all_together === 'NO_PASS' : shows[0]?.all_together === 'NO_PASS'}
+              contentReady={contentReady}
+              onSaved={programmeSaved}
+              onClose={() => { setCreating(false); setEditingShow(null); setEditorDirty(false); }}
+              onDirtyChange={setEditorDirty}
+            />
           )}
 
           <div className="admin__row" role="group" aria-label="All Together inclusion">
@@ -667,14 +464,15 @@ export default function AdminPage() {
                     {new Date(show.starts_at).toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
                     {' · '}{show.runtime} min · {show.troupe}
                   </p>
+                  <ContentStatus show={show} />
                 </div>
                 <button
                   type="button"
                   className="btn btn--ghost"
                   onClick={() => {
+                    if (editingShow?.id !== show.id && !confirmLeaveEditor()) return;
                     setEditingShow(show);
                     setCreating(false);
-                    setPosterPreview(isPosterUrl(show.artwork) ? show.artwork : '');
                   }}
                 >
                   Edit
@@ -796,5 +594,16 @@ export default function AdminPage() {
         </div>
       )}
     </main>
+  );
+}
+
+/** Which bilingual content is still empty, per language (never blocks anything; a nudge for the editor). */
+function ContentStatus({ show }: { show: Show }) {
+  const gaps = contentGaps(show);
+  const ok = gaps.en.length === 0 && gaps.bn.length === 0;
+  return (
+    <p className={`admin__content-status${ok ? ' admin__content-status--ok' : ''}`}>
+      Content · English {gaps.en.length === 0 ? 'complete' : `${gaps.en.length} empty`} · <span lang="bn">বাংলা</span> {gaps.bn.length === 0 ? 'complete' : `${gaps.bn.length} empty`}
+    </p>
   );
 }
