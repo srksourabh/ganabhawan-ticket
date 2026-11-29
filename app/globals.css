@@ -702,11 +702,14 @@ input:focus, select:focus, textarea:focus {
   .locale-toggle__btn { min-width: 42px; padding: 0 0.55rem; }
 }
 
-/* Mobile Bottom Navigation Bar (Floating Dock) */
+/* Mobile bottom navigation. Opaque (page text must not show through), safe-area aware, one row
+   of equal items that always fits the screen (up to six with staff links), labels up to two lines,
+   and the page always ends above it (body padding = its height). */
 .mobile-bottom-dock {
   display: none;
 }
 @media (max-width: 780px) {
+  :root { --dock-height: 3.6rem; }
   .mobile-bottom-dock {
     display: flex;
     position: fixed;
@@ -714,58 +717,104 @@ input:focus, select:focus, textarea:focus {
     left: 0;
     right: 0;
     z-index: 99;
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: #ffffff;
     border-top: 1px solid var(--border);
-    padding: 0.45rem 0.75rem calc(0.5rem + var(--safe-bottom));
+    padding: 0.25rem max(0.35rem, var(--safe-right)) calc(0.25rem + var(--safe-bottom)) max(0.35rem, var(--safe-left));
     justify-content: space-around;
-    align-items: center;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.06);
+    align-items: stretch;
+    gap: 0.15rem;
+    min-height: calc(var(--dock-height) + var(--safe-bottom));
+    box-shadow: 0 -6px 18px rgba(24, 19, 17, 0.07);
   }
   .mobile-dock__link {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 6rem;
+    min-height: 44px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.2rem;
+    justify-content: center;
+    gap: 0.18rem;
     text-decoration: none;
     color: var(--muted);
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 600;
-    padding: 0.25rem 0.5rem;
+    line-height: 1.15;
+    text-align: center;
+    padding: 0.3rem 0.15rem 0.25rem;
     position: relative;
     border-radius: var(--radius-sm);
-    min-width: 58px;
     touch-action: manipulation;
+    transition: color 0.15s ease, background-color 0.15s ease;
   }
-  .mobile-dock__link--active, .mobile-dock__link:active {
+  .mobile-dock__link > span:not([class]) {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: 100%;
+  }
+  html[lang='bn'] .mobile-dock__link { font-size: 0.7rem; line-height: 1.2; }
+  /* Staff see six items: tighten type so every label stays whole on one or two lines. */
+  .mobile-bottom-dock:has(> :nth-child(6)) { gap: 0.05rem; padding-left: max(0.2rem, var(--safe-left)); padding-right: max(0.2rem, var(--safe-right)); }
+  .mobile-bottom-dock:has(> :nth-child(6)) .mobile-dock__link { font-size: 0.62rem; letter-spacing: -0.01em; padding-inline: 0.05rem; }
+  .mobile-dock__link--active {
     color: var(--burgundy);
+    font-weight: 700;
+    background: var(--burgundy-subtle);
   }
+  .mobile-dock__link--active::before {
+    content: '';
+    position: absolute;
+    top: -0.25rem;
+    left: 28%;
+    right: 28%;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--burgundy);
+  }
+  .mobile-dock__link:active { color: var(--burgundy); }
+  .mobile-dock__link:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
   .mobile-dock__icon {
-    font-size: 1.25rem;
+    font-size: 1.15rem;
     line-height: 1;
+    height: 1.2rem;
+    display: grid;
+    place-items: center;
   }
   .mobile-dock__badge {
     position: absolute;
-    top: 0;
-    right: 8px;
+    top: 0.1rem;
+    left: calc(50% + 0.35rem);
     min-width: 17px;
     height: 17px;
-    padding: 0 3px;
+    padding: 0 4px;
     background: var(--burgundy);
     color: #fff;
     border-radius: var(--radius-full);
-    font-size: 0.65rem;
+    font-size: 0.62rem;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: 0 0 0 2px #fff;
   }
-  /* Extra bottom padding on mobile so content is not blocked by dock */
+  /* The page ends above the dock: nothing (buttons, warnings, the last card) is ever covered. */
   body {
-    padding-bottom: calc(4.5rem + var(--safe-bottom));
+    padding-bottom: calc(var(--dock-height) + var(--safe-bottom) + 0.75rem);
   }
+  /* The "Get tickets" bar sat exactly under the dock (so it was never visible); the dock already
+     offers Programme and Cart (with its count), so it is not stacked as a second bar. */
+  .sticky-cta { display: none !important; }
+  /* Cookie choices sit above the dock, never under it. */
+  .cookie-banner { bottom: calc(var(--dock-height) + var(--safe-bottom)); }
 }
+@media (max-width: 360px) {
+  .mobile-dock__link { font-size: 0.62rem; }
+  .mobile-bottom-dock:has(> :nth-child(6)) .mobile-dock__link { font-size: 0.57rem; }
+}
+/* end mobile bottom navigation */
 
 @media (max-width: 780px) {
   .site-header__hamburger { display: flex; }
