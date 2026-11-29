@@ -2374,3 +2374,83 @@ html[lang='bn'] .catalogue-page .zone-card__price-label { text-transform: none; 
   .catalogue-page .zone-card__buy .btn { min-width: 0; padding-left: 0.8rem; padding-right: 0.8rem; }
   .catalogue-page .zone-card__price strong { font-size: 1.1rem; }
 }
+
+/* All Together: a distinct product — dark burgundy stage, light cards. */
+.catalogue-page .season-panel {
+  margin-top: 1.25rem;
+  padding: 1.25rem 1.1rem 1.3rem;
+  gap: 1rem;
+  border: 0;
+  border-radius: 18px;
+  color: #fbf3e4;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(196, 147, 26, 0.16), transparent 55%),
+    linear-gradient(160deg, #6b1720 0%, #4a0f16 100%);
+  box-shadow: 0 22px 44px -26px rgba(74, 15, 22, 0.75);
+}
+.catalogue-page .season-panel:hover { border-color: transparent; }
+.catalogue-page .season-panel__badge {
+  display: inline-block;
+  margin: 0;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(224, 180, 60, 0.55);
+  color: var(--gold-glow);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; font-size: 0.78rem; }
+.catalogue-page .season-panel__copy h3 { color: #fffaf0; font-size: clamp(1.4rem, 3vw, 1.95rem); margin: 0.5rem 0 0.35rem; }
+.catalogue-page .season-panel__copy .muted { color: rgba(251, 243, 228, 0.82); max-width: 60ch; font-size: 0.92rem; }
+.catalogue-page .season-panel__plan { margin: 0; display: grid; gap: 0.6rem; justify-items: center; }
+.catalogue-page .season-panel__plan .auditorium__plan--compact { max-width: 200px; width: 100%; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.15); }
+.catalogue-page .season-panel__legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 0.9rem; font-size: 0.8rem; color: rgba(251, 243, 228, 0.9); }
+.catalogue-page .season-panel__legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.catalogue-page .season-panel__legend .auditorium__dot { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
+.catalogue-page .season-cards { display: grid; gap: 0.75rem; }
+@media (min-width: 900px) {
+  .catalogue-page .season-panel { padding: 1.75rem 1.75rem 1.85rem; }
+  .catalogue-page .season-panel__body { grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); gap: 1.6rem; align-items: start; }
+  .catalogue-page .season-panel__plan .auditorium__plan--compact { max-width: 230px; }
+  .catalogue-page .season-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .catalogue-page .season-panel__body { grid-template-columns: 170px minmax(0, 1fr); align-items: start; }
+}
+.catalogue-page .season-cards .season-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 0.55rem;
+  padding: 0.95rem 1rem 1rem;
+  background: #fffdf9;
+  color: var(--ink);
+  border: 1px solid rgba(224, 180, 60, 0.35);
+  border-top: 4px solid var(--zone-premier);
+  border-radius: 14px;
+}
+.catalogue-page .season-card--superior { border-top-color: var(--zone-superior) !important; }
+.catalogue-page .season-card--balcony { border-top-color: var(--zone-balcony) !important; }
+.catalogue-page .season-card__head { display: grid; gap: 0.1rem; }
+.catalogue-page .season-card__name { font-size: 1.02rem; }
+.catalogue-page .season-cards .season-card__where { margin: 0; font-size: 0.8rem; color: var(--muted); }
+/* SeasonPrice markup is unchanged; the final price leads, the saving and breakdown follow. */
+.catalogue-page .season-card .season-price { display: flex; flex-direction: column; gap: 0.1rem; margin: 0.1rem 0 0; }
+.catalogue-page .season-card .season-price__final { order: -1; }
+.catalogue-page .season-card .season-price__now { font-size: 1.85rem; line-height: 1.1; font-family: var(--font-heading); font-weight: 700; color: var(--burgundy-text); font-variant-numeric: tabular-nums; }
+.catalogue-page .season-card .season-price__was { font-size: 0.82rem; }
+.catalogue-page .season-card .season-price__off {
+  align-self: flex-start;
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  font-size: 0.78rem;
+}
+.catalogue-page .season-card .season-price__calc { font-size: 0.78rem; color: var(--muted); }
+.catalogue-page .season-card__foot { margin-top: auto; display: grid; gap: 0.5rem; padding-top: 0.55rem; border-top: 1px dashed var(--border); }
+.catalogue-page .season-card__foot .pick__actions { display: block; }
+.catalogue-page .season-card__foot .btn { width: 100%; min-height: 44px; }

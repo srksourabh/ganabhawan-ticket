@@ -491,41 +491,52 @@ export default function CataloguePage() {
             </section>
           </article>
 
-          <div className="season-panel card">
+          {/* 3 — the season pass: its own product, its own look. */}
+          <section className="season-panel card" aria-labelledby="season-title">
             <div className="season-panel__copy">
-              <p className="pick__genre">{t('catalogue.season')}</p>
-              <h3>{t('catalogue.seasonTitle')}</h3>
+              <p className="season-panel__badge">{t('catalogue.season')}</p>
+              <h3 id="season-title">{t('catalogue.seasonTitle')}</h3>
               <p className="muted">{t('catalogue.seasonHint')}</p>
             </div>
             <div className="season-panel__body">
-              <img className="auditorium__plan auditorium__plan--compact" src={AUDITORIUM_HOUSE_CATALOGUE} alt="Auditorium plan: Front block in front of the stage, Second block behind it, First floor above" />
-              <ul className="pick__zones">
+              <figure className="season-panel__plan">
+                <img className="auditorium__plan auditorium__plan--compact" src={AUDITORIUM_HOUSE_CATALOGUE} alt="Auditorium plan: Front block in front of the stage, Second block behind it, First floor above" />
+                <ul className="season-panel__legend" aria-hidden="true">
+                  {ZONE_ORDER.map((category) => (
+                    <li key={category}><span className={`auditorium__dot auditorium__dot--${category.toLowerCase()}`} />{zoneLabel(locale, category)}</li>
+                  ))}
+                </ul>
+              </figure>
+              <ul className="pick__zones season-cards">
                 {seasonLines.map((line) => {
                   // Server-decided (availability.ts): CLOSED when any covered performance can no longer be sold.
                   const seasonClosed = line.product?.state === 'CLOSED';
                   const available = line.product?.state === 'SELLABLE' ? line.product.available : 0;
                   const closed = seasonClosed || available <= 0 || !line.product;
+                  const state = seasonClosed ? 'closed' : available > 0 ? 'available' : 'sold-out';
                   return (
-                    <li key={line.category}>
-                      <div>
-                        <strong>{zoneLabel(locale, line.category)}</strong>
-                        <p>{zoneWhere(locale, line.category)}</p>
-                        {line.product && <SeasonPrice price={line.product.price} pricing={line.product.pricing} />}
-                        <p>
-                          {seasonClosed ? t('catalogue.closed') : available > 0 ? t('map.available', { count: available }) : t('map.soldOut')}
-                        </p>
+                    <li key={line.category} className={`season-card season-card--${line.category.toLowerCase()}`}>
+                      <div className="season-card__head">
+                        <strong className="season-card__name">{zoneLabel(locale, line.category)}</strong>
+                        <p className="season-card__where">{zoneWhere(locale, line.category)}</p>
                       </div>
-                      <div className="pick__actions">
-                        <button type="button" className="btn btn--ghost btn--sm" disabled={closed} onClick={() => handleAddSeasonFor(line.category)}>
-                          {seasonClosed ? t('catalogue.closed') : available > 0 ? t('catalogue.addSeason') : t('catalogue.soldOut')}
-                        </button>
+                      {line.product && <SeasonPrice price={line.product.price} pricing={line.product.pricing} />}
+                      <div className="season-card__foot">
+                        <span className={`zone-card__badge zone-card__badge--${state}`}>
+                          {seasonClosed ? t('catalogue.closed') : available > 0 ? t('map.available', { count: available }) : t('map.soldOut')}
+                        </span>
+                        <div className="pick__actions">
+                          <button type="button" className="btn btn--gold btn--sm" disabled={closed} onClick={() => handleAddSeasonFor(line.category)}>
+                            {seasonClosed ? t('catalogue.closed') : available > 0 ? t('catalogue.addSeason') : t('catalogue.soldOut')}
+                          </button>
+                        </div>
                       </div>
                     </li>
                   );
                 })}
               </ul>
             </div>
-          </div>
+          </section>
         </section>
       )}
     </main>
