@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ComponentType } from 'react';
+import { BookOpen, CalendarBlank, Clock, FilmSlate, MaskHappy, PenNib, Sparkle, UsersThree, type IconProps } from '@phosphor-icons/react';
 import { t as translate, type Locale } from '@/lib/i18n';
 import { normalizeProgrammeContent, pickLocalized, PROGRAMME_TEXT_FIELDS, type PickedText } from '@/lib/programme-content';
 import { richTextToPlain } from '@/lib/rich-text';
@@ -36,11 +37,14 @@ export function programmeSubtitle(show: ProgrammeShow, locale: Locale) {
   return pickLocalized(normalizeProgrammeContent({ subtitle }).subtitle, locale);
 }
 
-/** The selected programme's heading card (poster, genre, title, subtitle, troupe, time). */
+/**
+ * The selected programme's heading card (poster, genre, title, subtitle, troupe, time).
+ * With `date` and `time` the time is shown as two labelled chips (calendar, clock) instead of `when`.
+ */
 export function ProgrammeTitleCard({
-  show, locale, posterSrc, genre, troupe, when, whenIso,
+  show, locale, posterSrc, genre, troupe, when, whenIso, date, time,
 }: {
-  show: ProgrammeShow; locale: Locale; posterSrc: string; genre?: string; troupe?: string; when: string; whenIso?: string;
+  show: ProgrammeShow; locale: Locale; posterSrc: string; genre?: string; troupe?: string; when: string; whenIso?: string; date?: string; time?: string;
 }) {
   const title = programmeTitle(show, locale);
   const subtitle = programmeSubtitle(show, locale);
@@ -52,7 +56,14 @@ export function ProgrammeTitleCard({
         <h3 lang={langOf(title, locale)}>{title?.text}</h3>
         {subtitle && <p className="pick__subtitle" lang={langOf(subtitle, locale)}>{subtitle.text}</p>}
         {troupe && <p className="pick__troupe">{troupe}</p>}
-        <time dateTime={whenIso}>{when}</time>
+        {date && time ? (
+          <time className="pick__when" dateTime={whenIso}>
+            <span className="pick__when-item"><CalendarBlank aria-hidden="true" weight="regular" />{date}</span>
+            <span className="pick__when-item"><Clock aria-hidden="true" weight="regular" />{time}</span>
+          </time>
+        ) : (
+          <time dateTime={whenIso}>{when}</time>
+        )}
       </div>
     </div>
   );
@@ -68,12 +79,20 @@ const FIELD_LABEL = {
   director: 'programme.director',
 } as const;
 
+/** Icons for the compact credit rows of the catalogue (parts="credits"); custom credits share one. */
+const FIELD_ICON: Record<string, ComponentType<IconProps>> = {
+  director: FilmSlate,
+  sourceMaterial: BookOpen,
+  adaptation: PenNib,
+};
+
 /**
  * `parts` lets a layout place the pieces apart (the catalogue puts the credits under the
  * programme's identity and the story beside it): 'all' (default, as in the admin preview),
- * 'credits' (credits and cast only) or 'story' (summary and full synopsis only).
+ * 'credits' (labelled credit rows with the cast as one row), 'story' (summary and full synopsis
+ * only) or 'highlights' (phones: director, original play, adaptation and cast size as tiles).
  */
-export default function ProgrammeDetails({ show, locale, parts = 'all' }: { show: ProgrammeShow; locale: Locale; parts?: 'all' | 'credits' | 'story' }) {
+export default function ProgrammeDetails({ show, locale, parts = 'all' }: { show: ProgrammeShow; locale: Locale; parts?: 'all' | 'credits' | 'story' | 'highlights' }) {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const id = useId();
   const [expanded, setExpanded] = useState(false);
@@ -81,12 +100,12 @@ export default function ProgrammeDetails({ show, locale, parts = 'all' }: { show
   const content = useMemo(() => normalizeProgrammeContent(show.programme_content), [show.programme_content]);
   const summary = pickLocalized({ en: show.synopsis ?? '', bn: show.synopsis_bn ?? '' }, locale);
 
-  const credits: { label: string; labelLang?: string; value: PickedText }[] = [];
+  const credits: { label: string; labelLang?: string; value: PickedText; icon?: ComponentType<IconProps> }[] = [];
   for (const { key } of PROGRAMME_TEXT_FIELDS) {
     const labelKey = FIELD_LABEL[key];
     if (!labelKey) continue;
     const value = pickLocalized(content[key], locale);
-    if (value) credits.push({ label: t(labelKey), value });
+    if (value) credits.push({ label: t(labelKey), value, icon: FIELD_ICON[key] });
   }
   for (const credit of content.credits) {
     const label = pickLocalized(credit.label, locale);
@@ -103,6 +122,29 @@ export default function ProgrammeDetails({ show, locale, parts = 'all' }: { show
   const synopsisHtml = synopsisPicked?.text ?? '';
   const collapsible = synopsisHtml ? richTextToPlain(synopsisHtml).length > COLLAPSE_AFTER : false;
 
+  if (parts === 'highlights') {
+    // Phones: the main credits as a strip of tiles (director, original play, adaptation, cast size).
+    const tiles = credits.filter((credit) => credit.icon).map((credit) => ({ ...credit, valueLang: langOf(credit.value, locale), text: credit.value.text }));
+    if (cast.length > 0) {
+      tiles.push({ label: t('programme.cast'), value: cast[0].name, icon: UsersThree, valueLang: undefined, text: translate(locale, 'programme.performerCount', { count: cast.length.toLocaleString(locale === 'bn' ? 'bn-IN' : 'en-IN') }) });
+    }
+    if (tiles.length === 0) return null;
+    return (
+      <ul className="programme-highlights" aria-label={t('programme.credits')} lang={locale}>
+        {tiles.map((tile, index) => {
+          const Icon = tile.icon ?? Sparkle;
+          return (
+            <li key={`${tile.label}-${index}`} className="programme-highlights__tile">
+              <Icon className="programme-highlights__icon" aria-hidden="true" />
+              <strong className="programme-highlights__label">{tile.label}</strong>
+              <span className="programme-highlights__value" lang={tile.valueLang}>{tile.text}</span>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   const showStory = parts !== 'credits';
   const showCredits = parts !== 'story';
   const hasStory = Boolean(summary || synopsisHtml);
@@ -110,38 +152,42 @@ export default function ProgrammeDetails({ show, locale, parts = 'all' }: { show
   if ((!showStory || !hasStory) && (!showCredits || !hasCredits)) return null;
 
   if (parts === 'credits') {
+    // One labelled row per credit (icon, label, value); the cast is one row of names (with roles).
     return (
       <section className={`programme-info programme-info--${parts}`} aria-label={t('programme.credits')} lang={locale}>
-        {credits.length > 0 && (
-          <dl className="programme-info__credits">
-            {credits.map((credit, index) => (
+        <dl className="programme-info__credits">
+          {credits.map((credit, index) => {
+            const Icon = credit.icon ?? Sparkle;
+            return (
               <div key={`${credit.label}-${index}`} className="programme-info__credit">
-                <dt lang={credit.labelLang}>{credit.label}</dt>
+                <dt lang={credit.labelLang}><Icon className="programme-info__icon" aria-hidden="true" />{credit.label}</dt>
                 <dd lang={langOf(credit.value, locale)}>{credit.value.text}</dd>
               </div>
-            ))}
-          </dl>
-        )}
-        {cast.length > 0 && (
-          <div className="programme-info__block">
-            <h4 className="programme-info__heading">{t('programme.cast')}</h4>
-            <ul className="programme-info__cast">
-              {cast.map((member, index) => (
-                <li key={`${member.name.text}-${index}`}>
-                  <span className="programme-info__cast-name" lang={langOf(member.name, locale)}>{member.name.text}</span>
-                  {member.role && <span className="programme-info__cast-role" lang={langOf(member.role, locale)}>{member.role.text}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+            );
+          })}
+          {cast.length > 0 && (
+            <div className="programme-info__credit programme-info__credit--cast">
+              <dt><UsersThree className="programme-info__icon" aria-hidden="true" />{t('programme.performers')}</dt>
+              <dd>
+                {cast.map((member, index) => (
+                  <span key={`${member.name.text}-${index}`} className="programme-info__cast-item">
+                    <span className="programme-info__cast-name" lang={langOf(member.name, locale)}>{member.name.text}</span>
+                    {member.role && <span className="programme-info__cast-role" lang={langOf(member.role, locale)}> ({member.role.text})</span>}
+                    {index < cast.length - 1 && ', '}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          )}
+        </dl>
       </section>
     );
   }
 
   return (
     <section className={`programme-info${parts === 'story' ? ' programme-info--story' : ''}`} aria-labelledby={`${id}-about`} lang={locale}>
-      <h3 id={`${id}-about`} className="programme-info__eyebrow">{t('programme.about')}</h3>
+      {parts === 'story' && <MaskHappy className="programme-info__mask" aria-hidden="true" weight="fill" />}
+      <h3 id={`${id}-about`} className="programme-info__eyebrow">{t(parts === 'story' ? 'programme.aboutDrama' : 'programme.about')}</h3>
       {summary && <p className="programme-info__summary" lang={langOf(summary, locale)}>{summary.text}</p>}
 
       {showCredits && credits.length > 0 && (

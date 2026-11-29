@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { BookOpen, Clock, Ticket, UsersThree } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AUDITORIUM_HOUSE_CATALOGUE, DEFAULT_VENUE, DEFAULT_VENUE_BN, FESTIVAL, FESTIVAL_BN, STAGE_PHOTOS } from '@/lib/brand';
 import AuditoriumMap, { type AuditoriumCategory, type AuditoriumZone } from '@/components/AuditoriumMap';
 import { useCart } from '@/components/CartProvider';
 import { useLocale } from '@/components/LocaleProvider';
-import { dateLocale, localized, productDisplayName, zoneLabel, zoneWhere } from '@/lib/i18n';
+import { dateLocale, localized, productDisplayName, zoneLabel, zoneWhere, type MessageKey } from '@/lib/i18n';
 import type { SeasonPricing } from '@/lib/pricing';
 import SeasonPrice from '@/components/SeasonPrice';
 import { performanceStatus, STATUS_KEY } from '@/lib/performance-status';
@@ -44,6 +45,14 @@ function cardDate(iso: string, locale: string) {
   return `${part('weekday')}, ${part('day')} ${part('month')} ${part('year')}`;
 }
 const ZONE_ORDER: AuditoriumCategory[] = ['Premier', 'Superior', 'Balcony'];
+/** Short location for the seat-map legend ("Ground floor, front"). */
+const ZONE_SHORT: Record<AuditoriumCategory, MessageKey> = { Premier: 'map.premierShort', Superior: 'map.superiorShort', Balcony: 'map.balconyShort' };
+/** The text unchanged, with its first occurrence of `phrase` (if any) in bold. */
+function emphasize(text: string, phrase: string) {
+  const at = phrase ? text.indexOf(phrase) : -1;
+  if (at < 0) return text;
+  return <>{text.slice(0, at)}<strong>{phrase}</strong>{text.slice(at + phrase.length)}</>;
+}
 
 export default function CataloguePage() {
   const cart = useCart();
@@ -57,7 +66,9 @@ export default function CataloguePage() {
   const [notice, setNotice] = useState('');
   const [pickedZone, setPickedZone] = useState<string | null>(null);
   const railRef = useRef<HTMLDivElement>(null);
-  const [railScroll, setRailScroll] = useState({ overflow: false, left: false, right: false });
+  const [railScroll, setRailScroll] = useState({ overflow: false, left: false, right: false, thumb: 1, pos: 0 });
+  // Phones show the programme's story or its cast & credits as tabs (desktop shows both).
+  const [infoTab, setInfoTab] = useState<'story' | 'credits'>('story');
 
   useEffect(() => {
     let cancelled = false;
@@ -145,7 +156,7 @@ export default function CataloguePage() {
   useEffect(() => {
     const rail = railRef.current;
     if (!rail || shows.length === 0) {
-      setRailScroll({ overflow: false, left: false, right: false });
+      setRailScroll({ overflow: false, left: false, right: false, thumb: 1, pos: 0 });
       return;
     }
     function update() {
@@ -157,6 +168,9 @@ export default function CataloguePage() {
         overflow,
         left: overflow && el.scrollLeft > 4,
         right: overflow && el.scrollLeft < max - 4,
+        // Scroll progress bar under the rail: visible share and position.
+        thumb: el.scrollWidth > 0 ? Math.min(1, el.clientWidth / el.scrollWidth) : 1,
+        pos: max > 0 ? Math.min(1, Math.max(0, el.scrollLeft / max)) : 0,
       });
     }
     update();
@@ -359,7 +373,7 @@ export default function CataloguePage() {
 
       {shows.length > 0 && selectedShow && (
         <section className="container catalogue-page__shows">
-          <h2>{t('catalogue.choose')}</h2>
+          <h2 className="catalogue-page__shows-title">{t('catalogue.choose')}</h2>
           <div className={`pick-rail-wrap${railScroll.overflow ? ' pick-rail-wrap--scrollable' : ''}${railScroll.left ? ' pick-rail-wrap--left' : ''}${railScroll.right ? ' pick-rail-wrap--right' : ''}`}>
             {railScroll.overflow && (
               <button
@@ -414,9 +428,15 @@ export default function CataloguePage() {
               </button>
             )}
           </div>
+          {railScroll.overflow && (
+            <div className="pick-rail__progress" aria-hidden="true">
+              <span style={{ width: `${railScroll.thumb * 100}%`, left: `${railScroll.pos * (1 - railScroll.thumb) * 100}%` }} />
+            </div>
+          )}
 
           <article className="pick spotlight" aria-label={localized(selectedShow.title, selectedShow.title_bn, locale)}>
-            {/* 1 — the programme: identity and credits beside the story (stacked on phones, story before seats). */}
+            {/* 1 — the programme. Desktop: poster | title, time and credits | About the drama.
+                Phones: poster beside the title, credit tiles, then About the drama / Cast & Credits tabs. */}
             <div className="spotlight__grid">
               <div className="spotlight__identity">
                 <ProgrammeTitleCard
@@ -427,69 +447,99 @@ export default function CataloguePage() {
                   troupe={selectedShow.troupe}
                   when={new Date(selectedShow.starts_at).toLocaleString(dl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
                   whenIso={selectedShow.starts_at}
+                  date={cardDate(selectedShow.starts_at, dl)}
+                  time={new Date(selectedShow.starts_at).toLocaleTimeString(dl, { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
                 />
-                {/* Follows the header language switcher (LocaleProvider), like everything else on the page. */}
+                <ProgrammeDetails key={`${selectedShow.id}-highlights`} show={selectedShow} locale={locale} parts="highlights" />
+              </div>
+              <div className="spotlight__tabs" role="tablist" aria-label={t('programme.details')}>
+                <button type="button" role="tab" id="spotlight-tab-story" aria-controls="spotlight-story" aria-selected={infoTab === 'story'} className="spotlight__tab" onClick={() => setInfoTab('story')}>
+                  <BookOpen aria-hidden="true" />{t('programme.aboutDrama')}
+                </button>
+                <button type="button" role="tab" id="spotlight-tab-credits" aria-controls="spotlight-credits" aria-selected={infoTab === 'credits'} className="spotlight__tab" onClick={() => setInfoTab('credits')}>
+                  <UsersThree aria-hidden="true" />{t('programme.castCredits')}
+                </button>
+              </div>
+              {/* Follows the header language switcher (LocaleProvider), like everything else on the page.
+                  Both panels are always in the page; on phones only the chosen tab is shown. */}
+              <div id="spotlight-credits" className={`spotlight__credits${infoTab === 'credits' ? ' spotlight__panel--on' : ''}`}>
                 <ProgrammeDetails key={`${selectedShow.id}-credits`} show={selectedShow} locale={locale} parts="credits" />
               </div>
-              <div className="spotlight__story">
+              <div id="spotlight-story" className={`spotlight__story${infoTab === 'story' ? ' spotlight__panel--on' : ''}`}>
                 <ProgrammeDetails key={`${selectedShow.id}-story`} show={selectedShow} locale={locale} parts="story" />
               </div>
             </div>
-
-            {/* 2 — daily tickets: the hall plan beside the three zones. */}
-            <section className="seats" aria-labelledby="seats-title">
-              <header className="seats__head">
-                <h3 id="seats-title" className="seats__title">{t('catalogue.seatsTitle')}</h3>
-                <p className="seats__hint">{t('catalogue.seatsHint')}</p>
-              </header>
-              <div className="pick__booking seats__body">
-                <div className="seats__map">
-                  <AuditoriumMap
-                    compact
-                    zones={zones}
-                    selectedProductId={zones.find((zone) => zone.category === pickedZone)?.productId ?? null}
-                    onSelectZone={(zone) => setPickedZone(zone.category)}
-                  />
-                </div>
-                <div className="pick__ticket-col">
-                  <ul className="pick__zones zone-cards">
-                    {zones.map((zone) => {
-                      const closed = dailyClosed || zone.closed;
-                      const state = closed ? 'closed' : zone.available > 0 ? 'available' : 'sold-out';
-                      return (
-                        <li key={zone.category} className={`zone-card zone-card--${zone.category.toLowerCase()}${pickedZone === zone.category ? ' pick__zone--on' : ''}`}>
-                          <div className="zone-card__info">
-                            <strong className="zone-card__name">{zoneLabel(locale, zone.category)}</strong>
-                            <p className="zone-card__where">{zoneWhere(locale, zone.category)}</p>
-                            <span className={`zone-card__badge zone-card__badge--${state}`}>
-                              {closed ? t('catalogue.closed') : zone.available > 0 ? t('map.available', { count: zone.available }) : t('map.soldOut')}
-                            </span>
-                          </div>
-                          <div className="zone-card__buy">
-                            <p className="zone-card__price">
-                              <span className="zone-card__price-label">{t('catalogue.daily')}</span>
-                              <strong>{money(zone.price, dl)}</strong>
-                            </p>
-                            <div className="pick__actions">
-                              <button type="button" className="btn btn--primary btn--sm" disabled={closed || zone.available <= 0 || !zone.productId} onClick={() => handleAddDaily(zone)}>
-                                {closed ? t('catalogue.closed') : zone.available > 0 ? t('catalogue.addDaily') : t('catalogue.soldOut')}
-                              </button>
-                            </div>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <p className="alert alert--info pick__note seats__hold" role="note">{t('cart.holdInfo')}</p>
-                  {notice && <p role="status" className="alert alert--info pick__note">{notice}</p>}
-                  {cart.count > 0 && (
-                    <Link href="/cart" className="btn btn--primary seats__cart">{t('book.reserve')}</Link>
-                  )}
-                  <p className="pick__note muted seats__note">{t('catalogue.mapHint')}</p>
-                </div>
-              </div>
-            </section>
           </article>
+
+          {/* 2 — daily tickets: the hall plan and its legend beside the three zones. */}
+          <section className="seats" aria-labelledby="seats-title">
+            <header className="seats__head">
+              <Ticket className="seats__icon" aria-hidden="true" />
+              <h3 id="seats-title" className="seats__title">{t('catalogue.seatsTitle')}</h3>
+              <p className="seats__hint">{t('catalogue.seatsHint')}</p>
+            </header>
+            <div className="seats__body">
+              <div className="seats__map">
+                <AuditoriumMap
+                  compact
+                  zones={zones}
+                  selectedProductId={zones.find((zone) => zone.category === pickedZone)?.productId ?? null}
+                  onSelectZone={(zone) => setPickedZone(zone.category)}
+                />
+              </div>
+              <ul className="seats__legend" aria-hidden="true">
+                {ZONE_ORDER.map((category) => (
+                  <li key={category}>
+                    <span className={`auditorium__dot auditorium__dot--${category.toLowerCase()}`} />
+                    <span>
+                      <strong>{zoneLabel(locale, category)}</strong>
+                      <small>({t(ZONE_SHORT[category])})</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="pick__ticket-col seats__zones">
+                <ul className="pick__zones zone-rows">
+                  {zones.map((zone) => {
+                    const closed = dailyClosed || zone.closed;
+                    const state = closed ? 'closed' : zone.available > 0 ? 'available' : 'sold-out';
+                    return (
+                      <li key={zone.category} className={`zone-row zone-row--${zone.category.toLowerCase()}${pickedZone === zone.category ? ' pick__zone--on' : ''}`}>
+                        <div className="zone-row__info">
+                          <strong className="zone-row__name">{zoneLabel(locale, zone.category)}</strong>
+                          <p className="zone-row__where">
+                            <span className="zone-row__where-long">{zoneWhere(locale, zone.category)}</span>
+                            {/* Phones: the short location ("Ground floor, front"). */}
+                            <span className="zone-row__where-short">{t(ZONE_SHORT[zone.category])}</span>
+                          </p>
+                        </div>
+                        <p className="zone-row__price">
+                          <span className="zone-row__price-label">{t('catalogue.daily')}</span>
+                          <strong>{money(zone.price, dl)}</strong>
+                        </p>
+                        <span className={`zone-card__badge zone-card__badge--${state} zone-row__badge`}>
+                          {closed ? t('catalogue.closed') : zone.available > 0 ? t('map.available', { count: zone.available }) : t('map.soldOut')}
+                        </span>
+                        <div className="pick__actions zone-row__action">
+                          <button type="button" className="btn btn--primary btn--sm" disabled={closed || zone.available <= 0 || !zone.productId} onClick={() => handleAddDaily(zone)}>
+                            {closed ? t('catalogue.closed') : zone.available > 0 ? t('catalogue.addDaily') : t('catalogue.soldOut')}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="alert alert--info pick__note seats__hold" role="note">
+                  <Clock className="seats__hold-icon" aria-hidden="true" />
+                  <span>{emphasize(t('cart.holdInfo'), t('cart.holdEmphasis'))}</span>
+                </p>
+                {notice && <p role="status" className="alert alert--info pick__note">{notice}</p>}
+                {cart.count > 0 && (
+                  <Link href="/cart" className="btn btn--primary seats__cart">{t('book.reserve')}</Link>
+                )}
+              </div>
+            </div>
+          </section>
 
           {/* 3 — the season pass: its own product, its own look. */}
           <section className="season-panel card" aria-labelledby="season-title">

@@ -2183,248 +2183,457 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* ── Catalogue redesign (/catalogue only; every rule is scoped to .catalogue-page) ─────────────
-   Order of the page: intro → programme rail → the selected programme (identity + credits beside
-   the story) → Choose your seats → All Together. Mobile is designed first: compact identity, the
-   story before the seats, three short zone rows, compact season cards. */
+   Order of the page: intro → programme rail (with a scroll progress bar) → the selected programme
+   (desktop: poster | title, time and credits | About the drama; phones: poster beside the title,
+   credit tiles, About the drama / Cast & Credits tabs) → Choose Your Seats (map, legend, zone
+   rows, hold note) → All Together. */
 .catalogue-page {
   --zone-premier: #245e9c;
   --zone-superior: #1a4574;
   --zone-balcony: #0c2444;
+  --cat-card: #fffdfa;
+  --cat-tint: #faf5ee;
+  --cat-line: #ece2d5;
   padding-bottom: 2.5rem;
 }
-
-/* Intro: tighter on phones so the programmes start sooner. */
-.catalogue-page .catalogue-page__intro { padding: 1.25rem 1.25rem 0.5rem; }
-.catalogue-page .catalogue-page__intro h1 {
-  font-size: clamp(1.75rem, 4.2vw, 2.6rem);
-  margin: 0.15rem 0 0.4rem;
+.catalogue-page .catalogue-page__shows-title {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
-.catalogue-page .catalogue-page__lede { font-size: 0.98rem; line-height: 1.55; margin-bottom: 0.9rem; }
-.catalogue-page .catalogue-page__search-wrap { margin-bottom: 0.75rem; }
+
+/* Intro: tighter so the programmes start sooner. */
+.catalogue-page .catalogue-page__intro { padding: 1.1rem 1.25rem 0.25rem; }
+.catalogue-page .catalogue-page__intro h1 { font-size: clamp(1.6rem, 3.6vw, 2.3rem); margin: 0.1rem 0 0.35rem; }
+.catalogue-page .catalogue-page__lede { font-size: 0.96rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 70ch; }
+.catalogue-page .catalogue-page__search-wrap { margin-bottom: 0.6rem; max-width: 40rem; }
 @media (max-width: 640px) {
-  .catalogue-page .catalogue-page__intro { padding: 0.9rem 1rem 0.25rem; }
+  .catalogue-page .catalogue-page__intro { padding: 0.8rem 1rem 0.2rem; }
   .catalogue-page .catalogue-page__intro .eyebrow { font-size: 0.68rem; letter-spacing: 0.1em; margin-bottom: 0.25rem; }
-  .catalogue-page .catalogue-page__lede { font-size: 0.9rem; line-height: 1.5; margin-bottom: 0.75rem; }
+  .catalogue-page .catalogue-page__lede { font-size: 0.9rem; line-height: 1.5; margin-bottom: 0.7rem; }
   .catalogue-page .catalogue-page__search { min-height: 44px; font-size: 0.95rem; }
 }
 
-/* Programme rail */
-.catalogue-page .catalogue-page__shows { padding-top: 0.5rem; }
-.catalogue-page .catalogue-page__shows > h2 {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  margin: 0 0 0.6rem;
-  font-size: clamp(1.25rem, 2.6vw, 1.6rem);
-  color: var(--ink);
+/* ── Programme rail: compact horizontal cards (thumbnail, title, date, time, status). */
+.catalogue-page .catalogue-page__shows { padding-top: 0.6rem; }
+.catalogue-page .pick-rail-wrap { margin: 0; gap: 0.75rem; }
+.catalogue-page .pick-rail {
+  gap: 0.7rem;
+  padding: 0.3rem 0.15rem 0.55rem;
+  scroll-padding-inline: 0.15rem;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
-.catalogue-page .catalogue-page__shows > h2::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(to right, var(--border-gold), transparent);
-}
+.catalogue-page .pick-rail::-webkit-scrollbar { display: none; }
 .catalogue-page .show-rail {
-  flex: 0 0 172px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(24, 19, 17, 0.05);
+  flex: 0 0 auto;
+  width: 200px;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--cat-line);
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px -3px rgba(24, 19, 17, 0.12);
 }
-.catalogue-page .show-rail img { aspect-ratio: 16 / 11; background: #f1ebe0; border-bottom: 1px solid var(--border); }
-.catalogue-page .show-rail__body { padding: 0.6rem 0.7rem 0.7rem; gap: 0.2rem; }
-.catalogue-page .show-rail__title { font-size: 0.9rem; line-height: 1.25; }
-.catalogue-page .show-rail__when { font-size: 0.76rem; }
-.catalogue-page .show-rail__date { font-weight: 600; color: var(--ink-light); }
-.catalogue-page .show-rail__tag { margin-top: 0.35rem; }
-.catalogue-page .show-rail:hover { transform: translateY(-2px); }
+.catalogue-page .show-rail img {
+  flex: 0 0 60px;
+  width: 60px;
+  height: 70px;
+  aspect-ratio: auto;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 0;
+  background: #f1ebe0;
+}
+.catalogue-page .show-rail__body { padding: 0; gap: 0.1rem; justify-content: center; }
+.catalogue-page .show-rail__title { font-size: 0.82rem; font-weight: 700; line-height: 1.22; }
+.catalogue-page .show-rail__when { font-size: 0.72rem; line-height: 1.35; }
+.catalogue-page .show-rail__date { white-space: nowrap; }
+.catalogue-page .show-rail__tag { margin-top: 0.35rem; font-size: 0.64rem; padding: 0.05rem 0.5rem; }
+.catalogue-page .show-rail:hover { transform: translateY(-2px); border-color: var(--border-gold); }
 .catalogue-page .show-rail--on {
-  border-color: var(--burgundy);
-  box-shadow: 0 0 0 2px var(--burgundy), 0 10px 22px -10px rgba(122, 30, 40, 0.45);
-  background: #fffdf9;
+  border: 2px solid var(--burgundy);
+  padding: calc(0.55rem - 1px) calc(0.6rem - 1px);
+  background: #fff8f6;
+  box-shadow: 0 8px 18px -10px rgba(122, 30, 40, 0.45);
 }
 .catalogue-page .show-rail:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-.catalogue-page .pick-rail { gap: 0.75rem; padding: 0.35rem 0.2rem 0.8rem; scroll-padding-inline: 0.2rem; overscroll-behavior-x: contain; }
-.catalogue-page .pick-rail__arrow {
-  width: 2.75rem;
-  height: 2.75rem;
-  border-width: 1.5px;
-  box-shadow: 0 4px 12px -4px rgba(24, 19, 17, 0.25);
+.catalogue-page .pick-rail__arrow { width: 3rem; height: 3rem; border-width: 2px; background: #ffffff; box-shadow: none; }
+.catalogue-page .pick-rail__arrow span { font-size: 1.85rem; }
+.catalogue-page .pick-rail__progress {
+  position: relative;
+  height: 6px;
+  margin: 0.35rem 3.75rem 1.1rem;
+  border-radius: 999px;
+  background: #ece2d8;
+  overflow: hidden;
 }
-.catalogue-page .pick-rail__arrow span { font-size: 1.9rem; }
-@media (max-width: 640px) {
-  .catalogue-page .catalogue-page__shows { padding-left: 1rem; padding-right: 1rem; }
-  .catalogue-page .show-rail { flex-basis: 138px; }
-  .catalogue-page .show-rail__title { font-size: 0.84rem; }
-  .catalogue-page .show-rail__body { padding: 0.5rem 0.55rem 0.6rem; }
-  .catalogue-page .pick-rail { gap: 0.55rem; }
-  .catalogue-page .pick-rail__arrow { width: 2.25rem; height: 2.25rem; }
-  .catalogue-page .pick-rail__arrow span { font-size: 1.6rem; }
+.catalogue-page .pick-rail__progress span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--burgundy);
+  transition: left 0.12s linear, width 0.12s linear;
 }
 
-/* The selected programme: one editorial card. */
+/* ── The selected programme */
 .catalogue-page .spotlight {
   display: block;
-  padding: 0;
-  overflow: hidden;
+  padding: 1.25rem;
   border-radius: 18px;
-  border: 1px solid var(--border);
-  box-shadow: 0 18px 40px -24px rgba(24, 19, 17, 0.35);
-  background: #ffffff;
+  border: 1px solid var(--cat-line);
+  background: var(--cat-card);
+  box-shadow: 0 16px 36px -26px rgba(24, 19, 17, 0.4);
 }
-.catalogue-page .spotlight__grid {
-  display: grid;
-  gap: 0;
-}
-.catalogue-page .spotlight__identity { padding: 1.1rem 1.1rem 0.9rem; display: grid; gap: 0.9rem; align-content: start; }
-.catalogue-page .spotlight__story {
-  padding: 1rem 1.1rem 1.1rem;
-  background: linear-gradient(180deg, #fbf6ee, #fffdf9);
-  border-top: 1px solid var(--border);
-}
-@media (min-width: 900px) {
-  .catalogue-page .spotlight__grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); }
-  .catalogue-page .spotlight__identity { padding: 1.6rem 1.6rem 1.4rem; }
-  .catalogue-page .spotlight__story { padding: 1.6rem 1.75rem; border-top: 0; border-left: 1px solid var(--border); }
-}
-
-/* Identity: poster beside title, subtitle, troupe and time. */
-.catalogue-page .spotlight .pick__title-card {
-  grid-template-columns: 112px minmax(0, 1fr);
-  align-items: start;
-  gap: 0.9rem;
-  padding: 0;
-  border: 0;
-}
+.catalogue-page .spotlight__grid { display: grid; }
+.catalogue-page .spotlight__identity,
+.catalogue-page .spotlight .pick__title-card { display: contents; }
 .catalogue-page .spotlight .pick__poster {
-  /* The poster's own proportions (most are landscape): never cropped or stretched. */
+  grid-area: poster;
+  width: 100%;
+  height: 100%;
   aspect-ratio: auto;
-  height: auto;
-  object-fit: contain;
-  border-radius: 10px;
-  box-shadow: 0 10px 24px -14px rgba(24, 19, 17, 0.6);
-  border: 1px solid rgba(24, 19, 17, 0.08);
+  object-fit: cover;
+  object-position: center;
+  border-radius: 8px;
+  border: 0;
+  box-shadow: 0 12px 26px -16px rgba(24, 19, 17, 0.65);
 }
+.catalogue-page .spotlight .pick__meta { grid-area: meta; min-width: 0; }
 .catalogue-page .spotlight .pick__genre {
   display: inline-block;
-  padding: 0.15rem 0.55rem;
+  padding: 0.2rem 0.8rem;
   border-radius: var(--radius-full);
-  background: var(--gold-light);
-  border: 1px solid var(--border-gold);
-  font-size: 0.66rem;
-  letter-spacing: 0.12em;
+  background: #f6d77c;
+  color: #5a3d06;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
+html[lang='bn'] .catalogue-page .spotlight .pick__genre { letter-spacing: 0.02em; }
 .catalogue-page .spotlight .pick__meta h3 {
-  font-size: clamp(1.4rem, 3.4vw, 2.2rem);
-  line-height: 1.12;
-  margin: 0.4rem 0 0.2rem;
-}
-.catalogue-page .spotlight .pick__subtitle { font-size: 1rem; margin-bottom: 0.35rem; color: var(--ink-light); }
-.catalogue-page .spotlight .pick__troupe { font-size: 0.86rem; margin-bottom: 0.4rem; }
-.catalogue-page .spotlight .pick__meta time {
-  display: inline-flex;
-  padding: 0.3rem 0.65rem;
-  border-radius: var(--radius-sm);
-  background: var(--burgundy-subtle);
-  color: var(--burgundy-text);
-  font-weight: 600;
-  font-size: 0.86rem;
-}
-@media (min-width: 900px) {
-  .catalogue-page .spotlight .pick__title-card { grid-template-columns: 168px minmax(0, 1fr); gap: 1.25rem; }
-}
-
-/* Credits under the identity: compact two-column rows. */
-.catalogue-page .programme-info--credits { border-top: 1px solid var(--border); padding-top: 0.8rem; gap: 0.75rem; }
-.catalogue-page .programme-info--credits .programme-info__credits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem 1rem; }
-.catalogue-page .programme-info--credits .programme-info__credit dt { font-size: 0.66rem; }
-.catalogue-page .programme-info--credits .programme-info__credit dd { font-size: 0.9rem; }
-.catalogue-page .programme-info--credits .programme-info__heading { font-size: 1rem; }
-.catalogue-page .programme-info--credits .programme-info__cast { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
-.catalogue-page .programme-info--credits .programme-info__cast li { padding: 0.3rem 0; font-size: 0.88rem; }
-
-/* The story: About the play, readable measure. */
-.catalogue-page .programme-info--story { border-top: 0; padding-top: 0; gap: 0.7rem; }
-.catalogue-page .programme-info--story .programme-info__eyebrow { color: var(--burgundy); }
-.catalogue-page .programme-info--story .programme-info__summary {
   font-family: var(--font-heading);
-  font-size: 1.18rem;
-  line-height: 1.5;
-  color: var(--ink);
+  font-size: clamp(1.6rem, 3vw, 2.5rem);
+  line-height: 1.08;
+  margin: 0.55rem 0 0.3rem;
+  color: var(--burgundy-text);
 }
-html[lang='bn'] .catalogue-page .programme-info--story .programme-info__summary { font-family: var(--font-bn); font-size: 1.02rem; line-height: 1.75; }
-.catalogue-page .programme-info--story .rich-text { max-width: 62ch; font-size: 0.96rem; }
-.catalogue-page .programme-info--story .programme-info__synopsis--collapsed { max-height: 13rem; }
-@media (max-width: 640px) {
-  .catalogue-page .programme-info--story .programme-info__synopsis--collapsed { max-height: 9.5rem; }
-  .catalogue-page .programme-info--story .programme-info__summary { font-size: 1.05rem; }
-}
-
-/* Choose your seats */
-.catalogue-page .seats { border-top: 1px solid var(--border); padding: 1.1rem 1.1rem 1.2rem; display: grid; gap: 0.85rem; }
-.catalogue-page .seats__head { display: grid; gap: 0.15rem; }
-.catalogue-page .seats__title { margin: 0; font-size: clamp(1.3rem, 2.6vw, 1.65rem); color: var(--burgundy-text); }
-.catalogue-page .seats__hint { margin: 0; color: var(--muted); font-size: 0.92rem; }
-.catalogue-page .seats__body { gap: 1rem; }
-.catalogue-page .seats__map .auditorium__frame { max-width: 230px; margin: 0 auto; box-shadow: 0 10px 24px -16px rgba(24, 19, 17, 0.55); }
-.catalogue-page .seats__map .auditorium__legend { justify-content: center; }
-@media (min-width: 900px) {
-  .catalogue-page .seats { padding: 1.5rem 1.6rem 1.6rem; }
-  .catalogue-page .seats__body.pick__booking { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 1.6rem; }
-  .catalogue-page .seats__map .auditorium__frame { max-width: 280px; }
-}
-.catalogue-page .seats__hold { font-size: 0.82rem; padding: 0.55rem 0.75rem; line-height: 1.45; }
-.catalogue-page .seats__note { font-size: 0.8rem; }
-.catalogue-page .seats__cart { align-self: stretch; }
-
-/* Zone cards: name, where, availability on the left; price and button on the right. */
-.catalogue-page .zone-cards { gap: 0.55rem; }
-.catalogue-page .zone-cards .zone-card {
-  grid-template-columns: minmax(0, 1fr) auto;
+.catalogue-page .spotlight .pick__subtitle { font-size: 1.15rem; line-height: 1.35; margin: 0 0 0.25rem; color: var(--ink); font-weight: 500; }
+.catalogue-page .spotlight .pick__troupe { font-size: 0.86rem; margin: 0; color: var(--muted); }
+.catalogue-page .spotlight .pick__when {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 0.85rem 0.75rem 1rem;
-  background: #ffffff;
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--zone-premier);
-  border-radius: 12px;
+  gap: 0.4rem 0;
+  margin-top: 0.85rem;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 500;
 }
-.catalogue-page .zone-card--superior { border-left-color: var(--zone-superior) !important; }
-.catalogue-page .zone-card--balcony { border-left-color: var(--zone-balcony) !important; }
-.catalogue-page .zone-cards .zone-card:hover { border-color: var(--border-gold); box-shadow: 0 6px 16px -10px rgba(24, 19, 17, 0.35); }
-.catalogue-page .zone-cards .pick__zone--on { border-color: var(--burgundy); box-shadow: 0 0 0 2px rgba(122, 30, 40, 0.18); }
-.catalogue-page .zone-card__info { display: grid; gap: 0.15rem; min-width: 0; }
-.catalogue-page .zone-card__name { font-size: 1rem; }
-.catalogue-page .zone-cards .zone-card__where { margin: 0; font-size: 0.8rem; line-height: 1.35; }
-.catalogue-page .zone-card__buy { display: grid; justify-items: end; gap: 0.35rem; text-align: right; }
-.catalogue-page .zone-cards .zone-card__price { margin: 0; display: grid; line-height: 1.1; }
-.catalogue-page .zone-card__price-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
-html[lang='bn'] .catalogue-page .zone-card__price-label { text-transform: none; letter-spacing: 0; font-size: 0.74rem; }
-.catalogue-page .zone-card__price strong { font-size: 1.25rem; color: var(--burgundy-text); font-variant-numeric: tabular-nums; }
-.catalogue-page .zone-card__buy .btn { min-height: 44px; min-width: 7.5rem; }
+.catalogue-page .pick__when-item { display: inline-flex; align-items: center; gap: 0.55rem; padding-right: 1.4rem; }
+.catalogue-page .pick__when-item + .pick__when-item { padding-left: 1.4rem; border-left: 1px solid var(--cat-line); }
+.catalogue-page .pick__when-item svg { width: 1.45rem; height: 1.45rem; color: var(--burgundy); flex: 0 0 auto; }
+
+/* Credit rows: icon + label | value. */
+.catalogue-page .spotlight__credits { grid-area: credits; min-width: 0; }
+.catalogue-page .programme-info--credits { border-top: 1px solid var(--cat-line); padding-top: 0.85rem; margin-top: 0.85rem; gap: 0; }
+.catalogue-page .programme-info--credits .programme-info__credits { display: grid; grid-template-columns: 1fr; gap: 0.55rem; }
+.catalogue-page .programme-info--credits .programme-info__credit { display: grid; grid-template-columns: minmax(9rem, 11.5rem) minmax(0, 1fr); gap: 0.75rem; align-items: baseline; }
+.catalogue-page .programme-info--credits .programme-info__credit dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.catalogue-page .programme-info__icon { width: 1.2rem; height: 1.2rem; color: var(--burgundy); flex: 0 0 auto; }
+.catalogue-page .programme-info--credits .programme-info__credit dd { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--ink-light); }
+.catalogue-page .programme-info--credits .programme-info__cast-name { font-weight: 500; color: var(--ink-light); }
+.catalogue-page .programme-info--credits .programme-info__cast-role { font-size: inherit; }
+
+/* The story: About the drama. */
+.catalogue-page .spotlight__story { grid-area: story; min-width: 0; position: relative; }
+.catalogue-page .programme-info--story { position: relative; border-top: 0; padding-top: 0; gap: 0.8rem; }
+.catalogue-page .programme-info--story .programme-info__eyebrow {
+  font-family: var(--font-heading);
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--burgundy-text);
+  margin: 0.35rem 0 0.15rem;
+  padding-bottom: 0.6rem;
+  position: relative;
+}
+.catalogue-page .programme-info--story .programme-info__eyebrow::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 3.75rem;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+html[lang='bn'] .catalogue-page .programme-info--story .programme-info__eyebrow { font-family: var(--font-bn); letter-spacing: 0; font-size: 1.3rem; }
+.catalogue-page .programme-info__mask {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.3rem;
+  width: 5.5rem;
+  height: 5.5rem;
+  color: rgba(180, 140, 110, 0.13);
+  transform: rotate(12deg);
+  pointer-events: none;
+}
+.catalogue-page .programme-info--story .programme-info__summary { font-family: inherit; font-size: 1rem; line-height: 1.6; color: var(--ink); margin: 0; }
+.catalogue-page .programme-info--story .programme-info__block { gap: 0.4rem; }
+.catalogue-page .programme-info--story .programme-info__heading {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+}
+.catalogue-page .programme-info--story .rich-text { font-size: 1rem; line-height: 1.6; color: var(--ink); }
+.catalogue-page .programme-info--story .programme-info__synopsis--collapsed { max-height: 15rem; }
+.catalogue-page .programme-info__more { border-radius: var(--radius-full); }
+
+/* Phone-only pieces, hidden on desktop. */
+.catalogue-page .programme-highlights,
+.catalogue-page .spotlight__tabs { display: none; }
+
+@media (min-width: 1024px) {
+  .catalogue-page .spotlight__grid {
+    grid-template-columns: minmax(220px, 285px) minmax(0, 1.05fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'poster meta story'
+      'poster credits story';
+    column-gap: 2rem;
+  }
+  .catalogue-page .spotlight .pick__poster { min-height: 300px; max-height: 360px; }
+  .catalogue-page .spotlight__story { border-left: 1px solid var(--cat-line); padding-left: 2rem; }
+}
+
+/* Tablets and phones: poster beside the title, tiles, then the two tabs. */
+@media (max-width: 1023px) {
+  .catalogue-page .spotlight__grid {
+    grid-template-columns: clamp(108px, 28vw, 190px) minmax(0, 1fr);
+    grid-template-areas:
+      'poster meta'
+      'highlights highlights'
+      'tabs tabs'
+      'credits credits'
+      'story story';
+    column-gap: 1rem;
+    align-items: start;
+  }
+  .catalogue-page .spotlight .pick__poster { height: auto; aspect-ratio: 9 / 10; }
+  .catalogue-page .programme-highlights {
+    grid-area: highlights;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 0.8rem 0.25rem;
+    background: var(--cat-tint);
+    border: 1px solid var(--cat-line);
+    border-radius: 14px;
+  }
+  .catalogue-page .programme-highlights__tile {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 0.2rem;
+    padding: 0 0.35rem;
+    text-align: center;
+    min-width: 0;
+  }
+  .catalogue-page .programme-highlights__tile + .programme-highlights__tile { border-left: 1px solid var(--cat-line); }
+  .catalogue-page .programme-highlights__icon { width: 1.5rem; height: 1.5rem; color: var(--burgundy); }
+  .catalogue-page .programme-highlights__label { font-size: 0.8rem; color: var(--ink); line-height: 1.2; }
+  .catalogue-page .programme-highlights__value {
+    font-size: 0.76rem;
+    color: var(--ink-light);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .catalogue-page .spotlight__tabs {
+    grid-area: tabs;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem;
+    margin-top: 1rem;
+    padding: 0.35rem;
+    background: var(--cat-tint);
+    border: 1px solid var(--cat-line);
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+  }
+  .catalogue-page .spotlight__tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.55rem 0.5rem;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .catalogue-page .spotlight__tab svg { width: 1.35rem; height: 1.35rem; color: var(--burgundy); flex: 0 0 auto; }
+  .catalogue-page .spotlight__tab[aria-selected='true'] { background: var(--burgundy); color: #ffffff; box-shadow: 0 6px 14px -8px rgba(122, 30, 40, 0.7); }
+  .catalogue-page .spotlight__tab[aria-selected='true'] svg { color: #ffffff; }
+  .catalogue-page .spotlight__tab:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .catalogue-page .spotlight__credits,
+  .catalogue-page .spotlight__story {
+    display: none;
+    padding: 1rem 1rem 1.1rem;
+    background: #ffffff;
+    border: 1px solid var(--cat-line);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+  }
+  .catalogue-page .spotlight__credits.spotlight__panel--on,
+  .catalogue-page .spotlight__story.spotlight__panel--on { display: block; }
+  .catalogue-page .spotlight__credits .programme-info--credits { border-top: 0; padding-top: 0; margin-top: 0; }
+  .catalogue-page .programme-info--story .programme-info__eyebrow {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+  .catalogue-page .programme-info__mask { top: 0; right: 0; width: 4.25rem; height: 4.25rem; }
+  .catalogue-page .programme-info--story .programme-info__summary { padding-right: 3.5rem; }
+}
+
+/* ── Choose Your Seats */
+.catalogue-page .seats {
+  margin-top: 1.25rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+  border-radius: 18px;
+  border: 1px solid var(--cat-line);
+  background: var(--cat-card);
+  box-shadow: 0 16px 36px -26px rgba(24, 19, 17, 0.4);
+}
+.catalogue-page .seats__head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.85rem; margin-bottom: 1.1rem; }
+.catalogue-page .seats__icon { width: 2.3rem; height: 2.3rem; color: var(--burgundy); transform: rotate(-35deg); flex: 0 0 auto; }
+.catalogue-page .seats__title { margin: 0; font-family: inherit; font-weight: 700; font-size: clamp(1.4rem, 2.4vw, 1.85rem); color: var(--burgundy-text); }
+.catalogue-page .seats__hint { margin: 0; color: var(--ink-light); font-size: 0.95rem; }
+.catalogue-page .seats__body {
+  display: grid;
+  grid-template-columns: minmax(180px, 230px) auto minmax(0, 1fr);
+  grid-template-areas: 'map legend zones';
+  gap: 1.5rem;
+  align-items: start;
+}
+.catalogue-page .seats__map { grid-area: map; }
+.catalogue-page .seats__map .auditorium__frame { max-width: 230px; margin: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 26px -16px rgba(24, 19, 17, 0.6); }
+/* The page's own legend (with locations) replaces the map's; the map's live status line stays for screen readers. */
+.catalogue-page .seats__map .auditorium__legend { display: none; }
+.catalogue-page .seats__map .auditorium__tooltip {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.catalogue-page .seats__legend {
+  grid-area: legend;
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 1.5rem 0.5rem 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5rem;
+  border-right: 1px solid var(--cat-line);
+}
+.catalogue-page .seats__legend li { display: flex; align-items: flex-start; gap: 0.65rem; }
+.catalogue-page .seats__legend .auditorium__dot { width: 1rem; height: 1rem; border-radius: 3px; margin-top: 0.15rem; flex: 0 0 auto; }
+.catalogue-page .seats__legend strong { display: block; font-size: 0.92rem; color: var(--ink); }
+.catalogue-page .seats__legend small { display: block; font-size: 0.8rem; color: var(--muted); }
+.catalogue-page .seats__zones { grid-area: zones; gap: 0.75rem; }
+
+/* Zone rows: name and where | daily price | availability | Add daily */
+.catalogue-page .zone-rows { gap: 0.7rem; }
+.catalogue-page .zone-rows .zone-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem auto 8.5rem;
+  grid-template-areas: 'info price badge action';
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.85rem 1.1rem 0.85rem 1.4rem;
+  background: var(--cat-tint);
+  border: 1px solid var(--cat-line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.catalogue-page .zone-rows .zone-row:hover { border-color: var(--border-gold); background: #ffffff; }
+.catalogue-page .zone-rows .pick__zone--on { border-color: var(--burgundy); background: #ffffff; box-shadow: 0 0 0 2px rgba(122, 30, 40, 0.15); }
+.catalogue-page .zone-row__info { grid-area: info; min-width: 0; }
+.catalogue-page .zone-rows .zone-row__name { font-size: 1.08rem; font-weight: 700; color: var(--ink); }
+.catalogue-page .zone-rows .zone-row__where { margin: 0.1rem 0 0; font-size: 0.88rem; color: var(--ink-light); }
+.catalogue-page .zone-rows .zone-row__price { grid-area: price; margin: 0; display: grid; line-height: 1.15; padding-left: 1.25rem; border-left: 1px solid var(--cat-line); color: var(--ink); }
+.catalogue-page .zone-row__where-short { display: none; }
+.catalogue-page .zone-row__price-label { font-size: 0.82rem; color: var(--ink-light); }
+.catalogue-page .zone-row__price strong { font-size: 1.45rem; color: var(--burgundy-text); font-variant-numeric: tabular-nums; }
+.catalogue-page .zone-row__badge { grid-area: badge; justify-self: center; margin: 0; }
+.catalogue-page .zone-row__action { grid-area: action; justify-content: flex-end; }
+.catalogue-page .zone-row__action .btn { min-height: 44px; min-width: 7.5rem; font-size: 0.95rem; }
+
 .catalogue-page .zone-card__badge {
-  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin-top: 0.2rem;
-  padding: 0.12rem 0.5rem;
+  padding: 0.25rem 0.75rem;
   border-radius: var(--radius-full);
-  font-size: 0.72rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  white-space: nowrap;
   border: 1px solid var(--border);
   color: var(--muted);
   background: var(--paper-subtle);
 }
-.catalogue-page .zone-card__badge::before { content: ''; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: currentColor; }
 .catalogue-page .zone-card__badge--available { color: var(--success); background: var(--success-bg); border-color: var(--success-border); }
 .catalogue-page .zone-card__badge--sold-out { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
-@media (max-width: 380px) {
-  .catalogue-page .zone-cards .zone-card { padding: 0.65rem 0.65rem 0.65rem 0.8rem; gap: 0.5rem; }
-  .catalogue-page .zone-card__buy .btn { min-width: 0; padding-left: 0.8rem; padding-right: 0.8rem; }
-  .catalogue-page .zone-card__price strong { font-size: 1.1rem; }
+
+.catalogue-page .seats__hold {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+  padding: 0.7rem 1rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #7a2a18;
+  background: #fff8e3;
+  border: 1px solid #f0d78a;
+  border-radius: 10px;
+}
+.catalogue-page .seats__hold strong { color: #6a1a10; }
+.catalogue-page .seats__hold-icon { width: 1.25rem; height: 1.25rem; color: var(--gold-dark); flex: 0 0 auto; margin-top: 0.05rem; }
+.catalogue-page .seats__cart { align-self: flex-end; }
+
+/* Narrower screens: plan and legend side by side above the zone rows. */
+@media (max-width: 1099px) {
+  .catalogue-page .seats__body {
+    grid-template-columns: minmax(110px, 200px) minmax(0, 1fr);
+    grid-template-areas: 'map legend' 'zones zones';
+    gap: 1rem 1.25rem;
+  }
+  .catalogue-page .seats__legend { border-right: 0; padding: 0; gap: 1rem; }
 }
 
-/* All Together: a distinct product — dark burgundy stage, light cards. */
+/* ── All Together: a distinct product — dark burgundy stage, light cards. */
 .catalogue-page .season-panel {
   margin-top: 1.25rem;
   padding: 1.25rem 1.1rem 1.3rem;
@@ -2501,35 +2710,84 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 }
 .catalogue-page .season-card .season-price__calc { font-size: 0.78rem; color: var(--muted); }
 .catalogue-page .season-card__foot { margin-top: auto; display: grid; gap: 0.5rem; padding-top: 0.55rem; border-top: 1px dashed var(--border); }
+.catalogue-page .season-card__foot .zone-card__badge { justify-self: start; font-size: 0.74rem; padding: 0.12rem 0.55rem; }
 .catalogue-page .season-card__foot .pick__actions { display: block; }
 .catalogue-page .season-card__foot .btn { width: 100%; min-height: 44px; }
 
-/* Phones: generous enough to tap, compact enough to see all three zones quickly. */
+/* ── Phones */
 @media (max-width: 640px) {
-  .catalogue-page .spotlight { border-radius: 14px; }
-  .catalogue-page .spotlight__identity { padding: 0.9rem 0.9rem 0.8rem; gap: 0.75rem; }
-  .catalogue-page .spotlight__story { padding: 0.9rem; }
-  .catalogue-page .spotlight .pick__title-card { grid-template-columns: 92px minmax(0, 1fr); gap: 0.75rem; }
-  .catalogue-page .spotlight .pick__meta h3 { font-size: 1.35rem; margin-top: 0.3rem; }
-  .catalogue-page .spotlight .pick__subtitle { font-size: 0.92rem; }
-  .catalogue-page .spotlight .pick__meta time { font-size: 0.8rem; padding: 0.25rem 0.5rem; }
-  .catalogue-page .seats { padding: 0.95rem 0.9rem 1rem; gap: 0.7rem; }
-  /* Small plan beside a vertical legend instead of a tall illustration above the zones. */
-  .catalogue-page .seats__map .auditorium {
-    display: grid;
-    grid-template-columns: 118px minmax(0, 1fr);
-    align-items: center;
-    gap: 0.9rem;
-    max-width: 22rem;
-    margin: 0 auto;
+  .catalogue-page .catalogue-page__shows { padding-left: 0.85rem; padding-right: 0.85rem; }
+  /* Text-only programme cards; only notable states (selling fast, few seats, sold out) keep a tag. */
+  .catalogue-page .pick-rail-wrap { gap: 0.4rem; }
+  .catalogue-page .pick-rail { gap: 0.55rem; }
+  .catalogue-page .show-rail { width: 140px; padding: 0.6rem 0.75rem; border-radius: 12px; }
+  .catalogue-page .show-rail--on { padding: calc(0.6rem - 1px) calc(0.75rem - 1px); }
+  .catalogue-page .show-rail img { display: none; }
+  .catalogue-page .show-rail__title { font-size: 0.86rem; }
+  .catalogue-page .show-rail__when { font-size: 0.76rem; }
+  .catalogue-page .show-rail__tag--available { display: none; }
+  .catalogue-page .pick-rail__arrow { width: 2.6rem; height: 2.6rem; }
+  .catalogue-page .pick-rail__arrow span { font-size: 1.6rem; }
+  .catalogue-page .pick-rail__progress { margin: 0.25rem 3rem 0.9rem; height: 5px; }
+
+  .catalogue-page .spotlight { padding: 0.9rem; border-radius: 16px; }
+  .catalogue-page .spotlight__grid { column-gap: 0.85rem; }
+  .catalogue-page .spotlight .pick__genre { font-size: 0.7rem; padding: 0.15rem 0.6rem; }
+  .catalogue-page .spotlight .pick__meta h3 { font-size: 1.45rem; margin-top: 0.4rem; }
+  .catalogue-page .spotlight .pick__subtitle { font-size: 0.95rem; }
+  .catalogue-page .spotlight .pick__when { font-size: 0.84rem; margin-top: 0.55rem; gap: 0.3rem 0.85rem; }
+  .catalogue-page .pick__when-item { gap: 0.3rem; padding-right: 0; }
+  .catalogue-page .pick__when-item + .pick__when-item { padding-left: 0; border-left: 0; }
+  .catalogue-page .pick__when-item svg { width: 1.05rem; height: 1.05rem; }
+  .catalogue-page .programme-highlights { padding: 0.7rem 0.1rem; }
+  .catalogue-page .programme-highlights__tile { padding: 0 0.2rem; }
+  .catalogue-page .programme-highlights__label { font-size: 0.74rem; }
+  .catalogue-page .programme-highlights__value { font-size: 0.7rem; }
+  .catalogue-page .spotlight__tab { font-size: 0.86rem; gap: 0.35rem; padding: 0.5rem 0.3rem; }
+  .catalogue-page .spotlight__tab svg { width: 1.15rem; height: 1.15rem; }
+  .catalogue-page .spotlight__credits, .catalogue-page .spotlight__story { padding: 0.85rem 0.85rem 0.95rem; }
+  .catalogue-page .programme-info--credits .programme-info__credit { grid-template-columns: 1fr; gap: 0.1rem; }
+  .catalogue-page .programme-info--story .programme-info__synopsis--collapsed { max-height: 8rem; }
+  .catalogue-page .programme-info--story .programme-info__summary,
+  .catalogue-page .programme-info--story .rich-text { font-size: 0.95rem; }
+
+  .catalogue-page .seats { padding: 1rem 0.9rem 1.05rem; border-radius: 16px; }
+  .catalogue-page .seats__head { margin-bottom: 0.85rem; column-gap: 0.65rem; }
+  .catalogue-page .seats__icon { width: 1.9rem; height: 1.9rem; }
+  .catalogue-page .seats__hint { flex-basis: 100%; font-size: 0.88rem; }
+  .catalogue-page .seats__body { grid-template-columns: 118px minmax(0, 1fr); gap: 0.9rem 1rem; }
+  .catalogue-page .seats__map .auditorium__frame { max-width: 118px; border-radius: 10px; }
+  .catalogue-page .seats__legend { gap: 0.7rem; }
+  .catalogue-page .seats__legend strong { font-size: 0.86rem; }
+  .catalogue-page .seats__legend small { font-size: 0.74rem; }
+  .catalogue-page .zone-rows { gap: 0.55rem; }
+  .catalogue-page .zone-rows .zone-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'info price action' 'info badge action';
+    gap: 0.25rem 0.7rem;
+    padding: 0.7rem 0.7rem 0.7rem 0.85rem;
   }
-  .catalogue-page .seats__map .auditorium__frame { max-width: 118px; margin: 0; }
-  .catalogue-page .seats__map .auditorium__legend { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.4rem; margin: 0; }
-  .catalogue-page .seats__map .auditorium__tooltip { display: none; }
-  .catalogue-page .season-panel { padding: 1.05rem 0.9rem 1.1rem; border-radius: 14px; margin-left: 0; margin-right: 0; }
-  .catalogue-page .season-panel__plan .auditorium__plan--compact { max-width: 170px; }
+  .catalogue-page .zone-rows .zone-row__name { font-size: 0.98rem; }
+  .catalogue-page .zone-rows .zone-row__where { font-size: 0.78rem; line-height: 1.3; }
+  .catalogue-page .zone-row__where-long { display: none; }
+  .catalogue-page .zone-row__where-short { display: inline; }
+  .catalogue-page .zone-rows .zone-row__price { padding-left: 0; border-left: 0; justify-self: end; }
+  .catalogue-page .zone-row__price-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .catalogue-page .zone-row__price strong { font-size: 1.15rem; }
+  .catalogue-page .zone-row__badge { justify-self: end; font-size: 0.7rem; padding: 0.1rem 0.5rem; }
+  .catalogue-page .zone-row__action .btn { min-width: 0; padding-left: 0.8rem; padding-right: 0.8rem; font-size: 0.88rem; }
+  .catalogue-page .seats__hold { font-size: 0.82rem; padding: 0.65rem 0.75rem; }
+
+  .catalogue-page .season-panel { padding: 1.05rem 0.9rem 1.1rem; border-radius: 16px; margin-left: 0; margin-right: 0; }
+  .catalogue-page .season-panel__plan .auditorium__plan--compact { max-width: 140px; }
   .catalogue-page .season-card .season-price__now { font-size: 1.6rem; }
+}
+@media (max-width: 360px) {
+  .catalogue-page .zone-rows .zone-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'info price' 'badge action'; }
+  .catalogue-page .zone-row__badge { justify-self: start; }
+  .catalogue-page .programme-highlights__label { font-size: 0.7rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .catalogue-page .show-rail, .catalogue-page .show-rail:hover { transition: none; transform: none; }
+  .catalogue-page .pick-rail__progress span { transition: none; }
 }
