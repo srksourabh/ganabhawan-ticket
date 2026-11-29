@@ -2503,3 +2503,33 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 .catalogue-page .season-card__foot { margin-top: auto; display: grid; gap: 0.5rem; padding-top: 0.55rem; border-top: 1px dashed var(--border); }
 .catalogue-page .season-card__foot .pick__actions { display: block; }
 .catalogue-page .season-card__foot .btn { width: 100%; min-height: 44px; }
+
+/* Phones: generous enough to tap, compact enough to see all three zones quickly. */
+@media (max-width: 640px) {
+  .catalogue-page .spotlight { border-radius: 14px; }
+  .catalogue-page .spotlight__identity { padding: 0.9rem 0.9rem 0.8rem; gap: 0.75rem; }
+  .catalogue-page .spotlight__story { padding: 0.9rem; }
+  .catalogue-page .spotlight .pick__title-card { grid-template-columns: 92px minmax(0, 1fr); gap: 0.75rem; }
+  .catalogue-page .spotlight .pick__meta h3 { font-size: 1.35rem; margin-top: 0.3rem; }
+  .catalogue-page .spotlight .pick__subtitle { font-size: 0.92rem; }
+  .catalogue-page .spotlight .pick__meta time { font-size: 0.8rem; padding: 0.25rem 0.5rem; }
+  .catalogue-page .seats { padding: 0.95rem 0.9rem 1rem; gap: 0.7rem; }
+  /* Small plan beside a vertical legend instead of a tall illustration above the zones. */
+  .catalogue-page .seats__map .auditorium {
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    align-items: center;
+    gap: 0.9rem;
+    max-width: 22rem;
+    margin: 0 auto;
+  }
+  .catalogue-page .seats__map .auditorium__frame { max-width: 118px; margin: 0; }
+  .catalogue-page .seats__map .auditorium__legend { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.4rem; margin: 0; }
+  .catalogue-page .seats__map .auditorium__tooltip { display: none; }
+  .catalogue-page .season-panel { padding: 1.05rem 0.9rem 1.1rem; border-radius: 14px; margin-left: 0; margin-right: 0; }
+  .catalogue-page .season-panel__plan .auditorium__plan--compact { max-width: 170px; }
+  .catalogue-page .season-card .season-price__now { font-size: 1.6rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalogue-page .show-rail, .catalogue-page .show-rail:hover { transition: none; transform: none; }
+}
