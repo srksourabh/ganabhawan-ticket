@@ -436,42 +436,59 @@ export default function CataloguePage() {
               </div>
             </div>
 
-            <div className="pick__booking">
-              <AuditoriumMap
-                compact
-                zones={zones}
-                selectedProductId={zones.find((zone) => zone.category === pickedZone)?.productId ?? null}
-                onSelectZone={(zone) => setPickedZone(zone.category)}
-              />
-              <div className="pick__ticket-col">
-                <ul className="pick__zones">
-                  {zones.map((zone) => (
-                    <li key={zone.category} className={pickedZone === zone.category ? 'pick__zone--on' : undefined}>
-                      <div>
-                        <strong>{zoneLabel(locale, zone.category)}</strong>
-                        <p>{zoneWhere(locale, zone.category)}</p>
-                        <p>
-                          {t('catalogue.daily')} {money(zone.price, dl)}
-                          {' · '}
-                          {dailyClosed || zone.closed ? t('catalogue.closed') : zone.available > 0 ? t('map.available', { count: zone.available }) : t('map.soldOut')}
-                        </p>
-                      </div>
-                      <div className="pick__actions">
-                        <button type="button" className="btn btn--primary btn--sm" disabled={dailyClosed || zone.closed || zone.available <= 0 || !zone.productId} onClick={() => handleAddDaily(zone)}>
-                          {dailyClosed || zone.closed ? t('catalogue.closed') : zone.available > 0 ? t('catalogue.addDaily') : t('catalogue.soldOut')}
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <p className="pick__note muted">{t('catalogue.mapHint')}</p>
-                <p className="alert alert--info pick__note" role="note">{t('cart.holdInfo')}</p>
-                {notice && <p role="status" className="alert alert--info pick__note">{notice}</p>}
-                {cart.count > 0 && (
-                  <Link href="/cart" className="btn btn--primary">{t('book.reserve')}</Link>
-                )}
+            {/* 2 — daily tickets: the hall plan beside the three zones. */}
+            <section className="seats" aria-labelledby="seats-title">
+              <header className="seats__head">
+                <h3 id="seats-title" className="seats__title">{t('catalogue.seatsTitle')}</h3>
+                <p className="seats__hint">{t('catalogue.seatsHint')}</p>
+              </header>
+              <div className="pick__booking seats__body">
+                <div className="seats__map">
+                  <AuditoriumMap
+                    compact
+                    zones={zones}
+                    selectedProductId={zones.find((zone) => zone.category === pickedZone)?.productId ?? null}
+                    onSelectZone={(zone) => setPickedZone(zone.category)}
+                  />
+                </div>
+                <div className="pick__ticket-col">
+                  <ul className="pick__zones zone-cards">
+                    {zones.map((zone) => {
+                      const closed = dailyClosed || zone.closed;
+                      const state = closed ? 'closed' : zone.available > 0 ? 'available' : 'sold-out';
+                      return (
+                        <li key={zone.category} className={`zone-card zone-card--${zone.category.toLowerCase()}${pickedZone === zone.category ? ' pick__zone--on' : ''}`}>
+                          <div className="zone-card__info">
+                            <strong className="zone-card__name">{zoneLabel(locale, zone.category)}</strong>
+                            <p className="zone-card__where">{zoneWhere(locale, zone.category)}</p>
+                            <span className={`zone-card__badge zone-card__badge--${state}`}>
+                              {closed ? t('catalogue.closed') : zone.available > 0 ? t('map.available', { count: zone.available }) : t('map.soldOut')}
+                            </span>
+                          </div>
+                          <div className="zone-card__buy">
+                            <p className="zone-card__price">
+                              <span className="zone-card__price-label">{t('catalogue.daily')}</span>
+                              <strong>{money(zone.price, dl)}</strong>
+                            </p>
+                            <div className="pick__actions">
+                              <button type="button" className="btn btn--primary btn--sm" disabled={closed || zone.available <= 0 || !zone.productId} onClick={() => handleAddDaily(zone)}>
+                                {closed ? t('catalogue.closed') : zone.available > 0 ? t('catalogue.addDaily') : t('catalogue.soldOut')}
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="alert alert--info pick__note seats__hold" role="note">{t('cart.holdInfo')}</p>
+                  {notice && <p role="status" className="alert alert--info pick__note">{notice}</p>}
+                  {cart.count > 0 && (
+                    <Link href="/cart" className="btn btn--primary seats__cart">{t('book.reserve')}</Link>
+                  )}
+                  <p className="pick__note muted seats__note">{t('catalogue.mapHint')}</p>
+                </div>
               </div>
-            </div>
+            </section>
           </article>
 
           <div className="season-panel card">

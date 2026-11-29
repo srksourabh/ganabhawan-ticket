@@ -2309,3 +2309,68 @@ html[lang='bn'] .catalogue-page .programme-info--story .programme-info__summary 
   .catalogue-page .programme-info--story .programme-info__synopsis--collapsed { max-height: 9.5rem; }
   .catalogue-page .programme-info--story .programme-info__summary { font-size: 1.05rem; }
 }
+
+/* Choose your seats */
+.catalogue-page .seats { border-top: 1px solid var(--border); padding: 1.1rem 1.1rem 1.2rem; display: grid; gap: 0.85rem; }
+.catalogue-page .seats__head { display: grid; gap: 0.15rem; }
+.catalogue-page .seats__title { margin: 0; font-size: clamp(1.3rem, 2.6vw, 1.65rem); color: var(--burgundy-text); }
+.catalogue-page .seats__hint { margin: 0; color: var(--muted); font-size: 0.92rem; }
+.catalogue-page .seats__body { gap: 1rem; }
+.catalogue-page .seats__map .auditorium__frame { max-width: 230px; margin: 0 auto; box-shadow: 0 10px 24px -16px rgba(24, 19, 17, 0.55); }
+.catalogue-page .seats__map .auditorium__legend { justify-content: center; }
+@media (min-width: 900px) {
+  .catalogue-page .seats { padding: 1.5rem 1.6rem 1.6rem; }
+  .catalogue-page .seats__body.pick__booking { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 1.6rem; }
+  .catalogue-page .seats__map .auditorium__frame { max-width: 280px; }
+}
+.catalogue-page .seats__hold { font-size: 0.82rem; padding: 0.55rem 0.75rem; line-height: 1.45; }
+.catalogue-page .seats__note { font-size: 0.8rem; }
+.catalogue-page .seats__cart { align-self: stretch; }
+
+/* Zone cards: name, where, availability on the left; price and button on the right. */
+.catalogue-page .zone-cards { gap: 0.55rem; }
+.catalogue-page .zone-cards .zone-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.85rem 0.75rem 1rem;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--zone-premier);
+  border-radius: 12px;
+}
+.catalogue-page .zone-card--superior { border-left-color: var(--zone-superior) !important; }
+.catalogue-page .zone-card--balcony { border-left-color: var(--zone-balcony) !important; }
+.catalogue-page .zone-cards .zone-card:hover { border-color: var(--border-gold); box-shadow: 0 6px 16px -10px rgba(24, 19, 17, 0.35); }
+.catalogue-page .zone-cards .pick__zone--on { border-color: var(--burgundy); box-shadow: 0 0 0 2px rgba(122, 30, 40, 0.18); }
+.catalogue-page .zone-card__info { display: grid; gap: 0.15rem; min-width: 0; }
+.catalogue-page .zone-card__name { font-size: 1rem; }
+.catalogue-page .zone-cards .zone-card__where { margin: 0; font-size: 0.8rem; line-height: 1.35; }
+.catalogue-page .zone-card__buy { display: grid; justify-items: end; gap: 0.35rem; text-align: right; }
+.catalogue-page .zone-cards .zone-card__price { margin: 0; display: grid; line-height: 1.1; }
+.catalogue-page .zone-card__price-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+html[lang='bn'] .catalogue-page .zone-card__price-label { text-transform: none; letter-spacing: 0; font-size: 0.74rem; }
+.catalogue-page .zone-card__price strong { font-size: 1.25rem; color: var(--burgundy-text); font-variant-numeric: tabular-nums; }
+.catalogue-page .zone-card__buy .btn { min-height: 44px; min-width: 7.5rem; }
+.catalogue-page .zone-card__badge {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--paper-subtle);
+}
+.catalogue-page .zone-card__badge::before { content: ''; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: currentColor; }
+.catalogue-page .zone-card__badge--available { color: var(--success); background: var(--success-bg); border-color: var(--success-border); }
+.catalogue-page .zone-card__badge--sold-out { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+@media (max-width: 380px) {
+  .catalogue-page .zone-cards .zone-card { padding: 0.65rem 0.65rem 0.65rem 0.8rem; gap: 0.5rem; }
+  .catalogue-page .zone-card__buy .btn { min-width: 0; padding-left: 0.8rem; padding-right: 0.8rem; }
+  .catalogue-page .zone-card__price strong { font-size: 1.1rem; }
+}
