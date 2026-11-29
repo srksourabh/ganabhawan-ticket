@@ -807,8 +807,9 @@ input:focus, select:focus, textarea:focus {
   /* The "Get tickets" bar sat exactly under the dock (so it was never visible); the dock already
      offers Programme and Cart (with its count), so it is not stacked as a second bar. */
   .sticky-cta { display: none !important; }
-  /* Cookie choices sit above the dock, never under it. */
-  .cookie-banner { bottom: calc(var(--dock-height) + var(--safe-bottom)); }
+  /* Cookie choices sit above the dock, never under it. (body raises specificity: the banner's own
+     rule, later in this file, sets bottom: 0, and the dock is stacked above it.) */
+  body .cookie-banner { bottom: calc(var(--dock-height) + var(--safe-bottom)); }
 }
 @media (max-width: 360px) {
   .mobile-dock__link { font-size: 0.62rem; }
