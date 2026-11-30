@@ -2241,7 +2241,9 @@ input:focus, select:focus, textarea:focus {
   width: 60px;
   height: 70px;
   aspect-ratio: auto;
-  object-fit: cover;
+  /* The whole uploaded poster, never cropped or stretched (letterboxed in a tinted frame). */
+  object-fit: contain;
+  object-position: center;
   border-radius: 6px;
   border: 0;
   background: #f1ebe0;
@@ -2718,12 +2720,12 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 /* ── Phones */
 @media (max-width: 640px) {
   .catalogue-page .catalogue-page__shows { padding-left: 0.85rem; padding-right: 0.85rem; }
-  /* Text-only programme cards; only notable states (selling fast, few seats, sold out) keep a tag. */
+  /* Poster + text programme cards; only notable states (selling fast, few seats, sold out) keep a tag. */
   .catalogue-page .pick-rail-wrap { gap: 0.4rem; }
   .catalogue-page .pick-rail { gap: 0.55rem; }
-  .catalogue-page .show-rail { width: 140px; padding: 0.6rem 0.75rem; border-radius: 12px; }
-  .catalogue-page .show-rail--on { padding: calc(0.6rem - 1px) calc(0.75rem - 1px); }
-  .catalogue-page .show-rail img { display: none; }
+  .catalogue-page .show-rail { width: 178px; gap: 0.55rem; padding: 0.5rem 0.55rem; border-radius: 12px; }
+  .catalogue-page .show-rail--on { padding: calc(0.5rem - 1px) calc(0.55rem - 1px); }
+  .catalogue-page .show-rail img { flex-basis: 52px; width: 52px; height: 64px; }
   .catalogue-page .show-rail__title { font-size: 0.86rem; }
   .catalogue-page .show-rail__when { font-size: 0.76rem; }
   .catalogue-page .show-rail__tag--available { display: none; }
