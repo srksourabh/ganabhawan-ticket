@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { BookOpen, Clock, Ticket, UsersThree } from '@phosphor-icons/react';
+import { Clock, Ticket, UsersThree } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AUDITORIUM_HOUSE_CATALOGUE, DEFAULT_VENUE, DEFAULT_VENUE_BN, FESTIVAL, FESTIVAL_BN, STAGE_PHOTOS } from '@/lib/brand';
 import AuditoriumMap, { type AuditoriumCategory, type AuditoriumZone } from '@/components/AuditoriumMap';
@@ -67,8 +67,6 @@ export default function CataloguePage() {
   const [pickedZone, setPickedZone] = useState<string | null>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const [railScroll, setRailScroll] = useState({ overflow: false, left: false, right: false, thumb: 1, pos: 0 });
-  // Phones show the programme's story or its cast & credits as tabs (desktop shows both).
-  const [infoTab, setInfoTab] = useState<'story' | 'credits'>('story');
 
   useEffect(() => {
     let cancelled = false;
@@ -434,9 +432,11 @@ export default function CataloguePage() {
             </div>
           )}
 
+          {/* One outer container for the programme and its daily tickets (a divider between them). */}
+          <div className="programme-panel">
           <article className="pick spotlight" aria-label={localized(selectedShow.title, selectedShow.title_bn, locale)}>
             {/* 1 — the programme. Desktop: poster | title, time and credits | About the drama.
-                Phones: poster beside the title, credit tiles, then About the drama / Cast & Credits tabs. */}
+                Phones: poster beside the title, credit tiles, About the drama, then Cast & Credits. */}
             <div className="spotlight__grid">
               <div className="spotlight__identity">
                 <ProgrammeTitleCard
@@ -452,20 +452,13 @@ export default function CataloguePage() {
                 />
                 <ProgrammeDetails key={`${selectedShow.id}-highlights`} show={selectedShow} locale={locale} parts="highlights" />
               </div>
-              <div className="spotlight__tabs" role="tablist" aria-label={t('programme.details')}>
-                <button type="button" role="tab" id="spotlight-tab-story" aria-controls="spotlight-story" aria-selected={infoTab === 'story'} className="spotlight__tab" onClick={() => setInfoTab('story')}>
-                  <BookOpen aria-hidden="true" />{t('programme.aboutDrama')}
-                </button>
-                <button type="button" role="tab" id="spotlight-tab-credits" aria-controls="spotlight-credits" aria-selected={infoTab === 'credits'} className="spotlight__tab" onClick={() => setInfoTab('credits')}>
-                  <UsersThree aria-hidden="true" />{t('programme.castCredits')}
-                </button>
-              </div>
-              {/* Follows the header language switcher (LocaleProvider), like everything else on the page.
-                  Both panels are always in the page; on phones only the chosen tab is shown. */}
-              <div id="spotlight-credits" className={`spotlight__credits${infoTab === 'credits' ? ' spotlight__panel--on' : ''}`}>
+              {/* Follows the header language switcher (LocaleProvider), like everything else on the page. */}
+              <div id="spotlight-credits" className="spotlight__credits">
+                {/* Phones: a visible heading for the full credits (desktop shows them under the title). */}
+                <h4 className="spotlight__credits-title"><UsersThree aria-hidden="true" />{t('programme.castCredits')}</h4>
                 <ProgrammeDetails key={`${selectedShow.id}-credits`} show={selectedShow} locale={locale} parts="credits" />
               </div>
-              <div id="spotlight-story" className={`spotlight__story${infoTab === 'story' ? ' spotlight__panel--on' : ''}`}>
+              <div id="spotlight-story" className="spotlight__story">
                 <ProgrammeDetails key={`${selectedShow.id}-story`} show={selectedShow} locale={locale} parts="story" />
               </div>
             </div>
@@ -540,6 +533,7 @@ export default function CataloguePage() {
               </div>
             </div>
           </section>
+          </div>
 
           {/* 3 — the season pass: its own product, its own look. */}
           <section className="season-panel card" aria-labelledby="season-title">

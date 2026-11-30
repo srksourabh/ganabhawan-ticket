@@ -69,6 +69,9 @@ export function ProgrammeTitleCard({
   );
 }
 
+/** Cast members named on the phone credit tiles (all of them are listed under Cast & Credits). */
+const CAST_HIGHLIGHTS = 3;
+
 /** Synopses longer than this (visible characters) start collapsed behind "Read the full synopsis". */
 const COLLAPSE_AFTER = 700;
 
@@ -123,10 +126,12 @@ export default function ProgrammeDetails({ show, locale, parts = 'all' }: { show
   const collapsible = synopsisHtml ? richTextToPlain(synopsisHtml).length > COLLAPSE_AFTER : false;
 
   if (parts === 'highlights') {
-    // Phones: the main credits as a strip of tiles (director, original play, adaptation, cast size).
+    // Phones: the main credits as a strip of tiles (director, original play, adaptation, and the
+    // first cast members by name; the full cast is in the credits section).
     const tiles = credits.filter((credit) => credit.icon).map((credit) => ({ ...credit, valueLang: langOf(credit.value, locale), text: credit.value.text }));
     if (cast.length > 0) {
-      tiles.push({ label: t('programme.cast'), value: cast[0].name, icon: UsersThree, valueLang: undefined, text: translate(locale, 'programme.performerCount', { count: cast.length.toLocaleString(locale === 'bn' ? 'bn-IN' : 'en-IN') }) });
+      const names = cast.slice(0, CAST_HIGHLIGHTS).map((member) => member.name.text).join('\n');
+      tiles.push({ label: t('programme.cast'), value: cast[0].name, icon: UsersThree, valueLang: langOf(cast[0].name, locale), text: names });
     }
     if (tiles.length === 0) return null;
     return (
