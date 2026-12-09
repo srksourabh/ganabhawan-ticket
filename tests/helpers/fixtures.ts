@@ -62,7 +62,7 @@ export function assertLoopbackDatabase() {
 
 export async function resetDatabase() {
   assertLoopbackDatabase();
-  await query(`TRUNCATE admissions, scan_requests, entitlements, physical_issues, credentials, tickets, refunds, payments,
+  await query(`TRUNCATE scan_handover_events, physical_handover_items, physical_handovers, operations_settings, admissions, scan_requests, entitlements, physical_issues, credentials, tickets, refunds, payments,
     payment_attempts, hold_allocations, booking_attempts, bookings, product_coverage, movements, pools, capacities, products,
     staff_scopes, devices, shows, festivals, sessions, otp_challenges, rate_limits, idempotency, jobs, reconciliation_cases,
     webhook_events, audit_events, notification_deliveries, users RESTART IDENTITY CASCADE`);
