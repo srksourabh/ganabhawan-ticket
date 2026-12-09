@@ -408,7 +408,8 @@ input:focus, select:focus, textarea:focus {
   align-items: center;
   gap: 0.6rem;
 }
-.field--check input[type='checkbox'] {
+.field--check input[type='checkbox'],
+.field--check input[type='radio'] {
   width: 1.2rem;
   height: 1.2rem;
   min-height: 0;
@@ -2839,6 +2840,7 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 .ho-bar .btn--primary { min-height: 52px; font-size: 1.05rem; }
 .ho-verify { border: 1px dashed var(--border-gold); border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; display: grid; gap: 0.4rem; margin: 0; }
 .ho-verify legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.3rem; }
+.ho-verify .field--check { display: flex; min-height: 44px; font-weight: 500; }
 .ho-modal { position: fixed; inset: 0; background: rgba(24, 19, 17, 0.55); display: grid; place-items: center; padding: 1rem; z-index: 80; }
 .ho-modal__box { background: var(--surface); border-radius: var(--radius-lg); padding: 1.25rem; max-width: 30rem; width: 100%; box-shadow: var(--shadow-pop); }
 .ho-modal__box h2 { margin: 0 0 0.5rem; font-size: 1.35rem; }
