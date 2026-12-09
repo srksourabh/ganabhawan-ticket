@@ -2886,3 +2886,10 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
   .ho-overview { display: grid; grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .ho-tab { transition: none; } }
+/* ── Online booking closed (Booking Sales Management) ── */
+.closure-notice { border: 2px solid var(--burgundy); background: var(--burgundy-subtle); color: var(--burgundy-text); border-radius: var(--radius); padding: 0.9rem 1.1rem; }
+.closure-notice__title { font-size: 1.2rem; margin: 0 0 0.3rem; font-family: var(--font-heading); }
+.closure-notice p { margin: 0.2rem 0 0; line-height: 1.5; }
+.closure-notice__contact a { overflow-wrap: anywhere; font-weight: 600; }
+.home-closure { max-width: 36rem; margin: 0.5rem 0 1rem; text-align: left; }
+.cart-closure { margin-bottom: 1.25rem; }

@@ -6,6 +6,7 @@ import { AuditoriumSketch } from '@/components/AuditoriumMap';
 import { useCart } from '@/components/CartProvider';
 import { useLocale } from '@/components/LocaleProvider';
 import { FESTIVAL, FESTIVAL_BN } from '@/lib/brand';
+import OnlineBookingClosed from '@/components/OnlineBookingClosed';
 import { dateLocale, kindLabel, productDisplayName, zoneLabel } from '@/lib/i18n';
 
 const money = (paise: number, locale: string) => `₹${(paise / 100).toLocaleString(locale)}`;
@@ -27,6 +28,7 @@ export default function CartPage() {
         <p className="eyebrow">{locale === 'bn' ? FESTIVAL_BN : FESTIVAL}</p>
         <h1 style={{ fontSize: 'clamp(2rem, 6vw, 3rem)', margin: '0 0 .5rem' }}>{t('cart.title')}</h1>
         <p style={{ color: 'var(--muted)', margin: '0 0 1.5rem' }}>{t('cart.limitHint', { max: cart.maxTickets })}</p>
+        <OnlineBookingClosed className="cart-closure" />
 
         {notice && <p role="alert" className="alert alert--error">{notice}</p>}
         {/* After sign-in the guest cart joined the account cart: say what could not be added. */}
@@ -75,7 +77,7 @@ export default function CartPage() {
                   <p className="eyebrow" style={{ margin: 0 }}>{kindLabel(locale, item.kind)} · {zoneLabel(locale, item.category)}</p>
                   <h3 style={{ fontSize: '1.1rem', margin: '.3rem 0' }}>{productDisplayName(item.name, item.kind, item.category, locale)}</h3>
                   {item.state && item.state !== 'SELLABLE' && (
-                    <p role="status" className="banner banner--err" style={{ margin: '.25rem 0' }}>{t('cart.lineUnavailable')}</p>
+                    <p role="status" className="banner banner--err" style={{ margin: '.25rem 0' }}>{item.closedReason === 'ONLINE_BOOKING_CLOSED' ? t('catalogue.onlineClosed') : t('cart.lineUnavailable')}</p>
                   )}
                   {item.showTitle && (
                     <p style={{ color: 'var(--muted)', fontSize: '.85rem', margin: 0 }}>

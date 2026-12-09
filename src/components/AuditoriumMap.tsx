@@ -16,6 +16,8 @@ export type AuditoriumZone = {
   available: number;
   /** Server-decided: sales for this performance have closed. */
   closed?: boolean;
+  /** Closed by an administrator (Booking Sales Management): shown as "Online booking closed". */
+  onlineClosed?: boolean;
   seasonPrice?: number | null;
   seasonAvailable?: number | null;
 };
@@ -75,7 +77,7 @@ export default function AuditoriumMap({
 
   function statusText(zone: AuditoriumZone) {
     const status = zoneStatus(zone);
-    return status === 'CLOSED' ? t('map.closed') : status === 'UNAVAILABLE' ? t('map.unavailable') : t('map.soldOut');
+    return status === 'CLOSED' ? t(zone.onlineClosed ? 'catalogue.onlineClosed' : 'map.closed') : status === 'UNAVAILABLE' ? t('map.unavailable') : t('map.soldOut');
   }
 
   function activate(zone: AuditoriumZone) {

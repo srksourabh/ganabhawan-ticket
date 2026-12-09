@@ -24,6 +24,8 @@ export type CartItem = {
   quantity: number;
   /** Server-decided sale state (signed-in carts): only SELLABLE lines can be paid for. */
   state?: 'SELLABLE' | 'SOLD_OUT' | 'CLOSED' | 'UNAVAILABLE';
+  /** An administrator closed online booking for this line (Booking Sales Management). */
+  closedReason?: 'ONLINE_BOOKING_CLOSED';
 };
 
 /** Why a line could not join the cart (guest→account merge) or was limited. */
@@ -94,7 +96,7 @@ async function fetchOwner(): Promise<CartOwner | undefined> {
 
 type ServerLine = {
   productId: string; quantity: number; name: string; nameBn: string; category: string; kind: string;
-  unitPrice: number; version: number; showTitle: string; showTitleBn: string; startsAt: string; state: CartItem['state'];
+  unitPrice: number; version: number; showTitle: string; showTitleBn: string; startsAt: string; state: CartItem['state']; closedReason?: CartItem['closedReason'];
 };
 type ServerCart = { lines: ServerLine[]; notices?: CartNotice[] };
 
@@ -111,6 +113,7 @@ function fromServer(line: ServerLine): CartItem {
     version: line.version,
     quantity: line.quantity,
     state: line.state,
+    ...(line.closedReason ? { closedReason: line.closedReason } : {}),
   };
 }
 
