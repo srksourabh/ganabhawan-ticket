@@ -2823,7 +2823,8 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 .ho-totals span, .ho-card span { font-size: 0.8rem; color: var(--muted); }
 .ho-group header h4 { margin: 0; font-size: 1.1rem; }
 .ho-group header p { margin: 0.15rem 0 0; }
-.ho-units { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; gap: 0.4rem; }
+.ho-units { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+.ho-unit .ho-badge { white-space: normal; max-width: 100%; }
 .ho-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; min-height: 52px; padding: 0.5rem 0.75rem; border-radius: var(--radius-sm); border: 2px solid var(--border); background: var(--surface); }
 .ho-unit--available { cursor: pointer; }
 .ho-unit--selected { border-color: #15803d; background: #f0fdf4; }
