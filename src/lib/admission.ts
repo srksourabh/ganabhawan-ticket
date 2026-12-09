@@ -4,12 +4,26 @@ import { hash } from './security';
 import { audit } from './audit';
 import type { User } from './types';
 import type { Client } from './db';
-import { bookingPaymentMode, isTestPaymentInLiveMode } from './payment-mode';
+import { paymentMode } from './env';
+import { loadTicketFacts, ticketInvalidity, type InvalidCode } from './ticket-eligibility';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Reason codes stored with every scan for reporting (the customer-facing result is unchanged). */
-export type ScanCode = 'ADMITTED' | 'DUPLICATE' | 'NOT_SCOPED' | 'DEVICE_REVOKED' | 'SHOW_NOT_OPEN' | 'OUTSIDE_WINDOW' | 'UNKNOWN_CREDENTIAL' | 'TICKET_INACTIVE' | 'WRONG_SHOW' | 'TEST_PAYMENT' | 'BOOKING_INACTIVE';
+export type ScanCode = 'ADMITTED' | 'DUPLICATE' | 'NOT_SCOPED' | 'DEVICE_REVOKED' | 'SHOW_NOT_OPEN' | 'OUTSIDE_WINDOW' | 'UNKNOWN_CREDENTIAL' | 'TICKET_INACTIVE' | 'WRONG_SHOW' | 'TEST_PAYMENT' | 'BOOKING_INACTIVE' | 'PAYMENT_UNVERIFIED';
+
+/** Admission's answer for a ticket that is not genuine and valid (ticket-eligibility.ts, shared with physical handover). */
+const INVALID_AT_DOOR: Record<InvalidCode, { code: ScanCode; reason: string }> = {
+  BOOKING_CANCELLED: { code: 'BOOKING_INACTIVE', reason: 'This booking was cancelled or refunded: not valid for entry.' },
+  BOOKING_REFUNDED: { code: 'BOOKING_INACTIVE', reason: 'This booking was cancelled or refunded: not valid for entry.' },
+  PAYMENT_PENDING: { code: 'BOOKING_INACTIVE', reason: 'Payment for this booking is not complete: not valid for entry.' },
+  TICKET_REVOKED: { code: 'TICKET_INACTIVE', reason: 'This ticket has been cancelled: not valid for entry.' },
+  PAYMENT_NOT_CAPTURED: { code: 'PAYMENT_UNVERIFIED', reason: 'No completed payment for this booking: not valid for entry. Ask the administrator.' },
+  DEVELOPMENT_PAYMENT: { code: 'PAYMENT_UNVERIFIED', reason: 'Internal test booking (no real payment): not valid for entry.' },
+  TEST_PAYMENT: { code: 'TEST_PAYMENT', reason: 'Test ticket (paid in Razorpay test mode): not valid for entry.' },
+  UNKNOWN_PAYMENT_MODE: { code: 'PAYMENT_UNVERIFIED', reason: 'Payment needs administrator verification: not valid for entry yet.' },
+  PAYMENT_MODE_MISMATCH: { code: 'PAYMENT_UNVERIFIED', reason: 'This payment belongs to a different payment environment: not valid for entry. Ask the administrator.' },
+};
 
 /** One row per scan request: who, where, which ticket and show, and the outcome. */
 async function logScan(c: Client, staff: User, input: AdmitInput, digest: string, result: AdmitResult, code: ScanCode, ticketId: string | null = null) {
@@ -166,27 +180,16 @@ export async function admit(staff: User, input: AdmitInput): Promise<AdmitResult
       return result;
     }
 
-    // A cancelled or refunded booking never admits, even if its QR credential was not revoked
-    // (defence in depth: every cancel path revokes it, but entry must not depend on that alone).
-    const booking = (await c.query<{ status: string; refunded: boolean }>(
-      `SELECT b.status, EXISTS(
-         SELECT 1 FROM refunds r WHERE r.booking_id=b.id AND r.state<>'FAILED' AND r.payment_id=(
-           SELECT p.id FROM payments p WHERE p.state='CAPTURED' AND (p.booking_id=b.id OR (b.checkout_id IS NOT NULL AND p.checkout_id=b.checkout_id))
-           ORDER BY p.created_at, p.id LIMIT 1)) refunded
-       FROM bookings b WHERE b.id=$1`,
-      [ticket.rows[0].booking_id],
-    )).rows[0];
-    if (!booking || booking.status !== 'CONFIRMED' || booking.refunded) {
-      const result: AdmitResult = { result: 'DENIED', reason: 'This booking was cancelled or refunded: not valid for entry.' };
-      await logScan(c, staff, input, tokenDigest, result, 'BOOKING_INACTIVE', ticket_id);
-      return result;
-    }
-
-    // A ticket paid with Razorpay TEST credentials (no real money) never admits anyone once the
-    // server runs LIVE. While testing (server in test mode) it scans normally.
-    if (isTestPaymentInLiveMode(await bookingPaymentMode(ticket.rows[0].booking_id, c))) {
-      const result: AdmitResult = { result: 'DENIED', reason: 'Test ticket (paid in Razorpay test mode): not valid for entry.' };
-      await logScan(c, staff, input, tokenDigest, result, 'TEST_PAYMENT', ticket_id);
+    // Only a genuine, valid ticket admits: the SAME rule physical handover applies
+    // (ticket-eligibility.ts). A cancelled, refunded, pending, development-payment, Razorpay
+    // test-mode (on a live server) or unverified-payment booking never admits, even if its QR
+    // credential was left active.
+    const facts = await loadTicketFacts(c, ticket_id);
+    const invalid = facts ? ticketInvalidity(facts, paymentMode()) : 'BOOKING_CANCELLED';
+    if (invalid) {
+      const { code, reason } = INVALID_AT_DOOR[invalid];
+      const result: AdmitResult = { result: 'DENIED', reason };
+      await logScan(c, staff, input, tokenDigest, result, code, ticket_id);
       return result;
     }
 

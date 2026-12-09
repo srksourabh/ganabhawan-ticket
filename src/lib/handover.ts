@@ -7,6 +7,7 @@ import { rateLimit } from './auth';
 import { paymentMode } from './env';
 import { assertHandoverEnabled, staffName } from './operations-settings';
 import { classifyUnit, type Classification, type UnitProgramme, type UnitRow } from './handover-eligibility';
+import { CONFIRMING_PAYMENT_LATERAL, REFUNDED_SQL } from './ticket-eligibility';
 import { productDisplayName } from './i18n';
 import type { User } from './types';
 
@@ -100,18 +101,14 @@ export const UNITS_SQL = `SELECT t.id ticket_id, t.reference ticket_reference, t
     pr.kind, pr.category zone, pr.name product_name,
     EXISTS(SELECT 1 FROM credentials cr WHERE cr.ticket_id=t.id AND cr.status='ACTIVE') active_credential,
     pay.payment_id, pay.provider_payment_id, pay.mode,
-    EXISTS(SELECT 1 FROM refunds r WHERE r.booking_id=b.id AND r.payment_id=pay.payment_id AND r.state<>'FAILED') refunded,
+    ${REFUNDED_SQL} refunded,
     COALESCE((SELECT jsonb_agg(jsonb_build_object('showId',s.id,'title',s.title,'titleBn',s.title_bn,'startsAt',s.starts_at,'endsAt',s.ends_at,'status',s.status) ORDER BY s.starts_at)
       FROM entitlements e JOIN shows s ON s.id=e.show_id WHERE e.ticket_id=t.id AND e.status='ACTIVE'),'[]'::jsonb) programmes,
     hi.handover_id, h.reference handover_reference, h.created_at handed_over_at, h.staff_name handed_over_by
   FROM tickets t
   JOIN bookings b ON b.id=t.booking_id
   JOIN products pr ON pr.id=b.product_id
-  LEFT JOIN LATERAL (
-    SELECT p.id payment_id, p.provider_payment_id, (to_jsonb(pa)->>'provider_mode') mode
-    FROM payments p LEFT JOIN payment_attempts pa ON pa.provider_order_id=p.provider_order_id
-    WHERE p.state='CAPTURED' AND (p.booking_id=b.id OR (b.checkout_id IS NOT NULL AND p.checkout_id=b.checkout_id))
-    ORDER BY p.created_at, p.id LIMIT 1) pay ON true
+  ${CONFIRMING_PAYMENT_LATERAL}
   LEFT JOIN physical_handover_items hi ON hi.ticket_id=t.id AND hi.unit_key='TICKET'
   LEFT JOIN physical_handovers h ON h.id=hi.handover_id`;
 
