@@ -5,6 +5,7 @@ import { hash, normalizeContact } from './security';
 import { audit } from './audit';
 import { rateLimit } from './auth';
 import { paymentMode } from './env';
+import { GATE_ROLES } from './admin-policy';
 import { assertHandoverEnabled, staffName } from './operations-settings';
 import { classifyUnit, type Classification, type UnitProgramme, type UnitRow } from './handover-eligibility';
 import { CONFIRMING_PAYMENT_LATERAL, REFUNDED_SQL } from './ticket-eligibility';
@@ -27,8 +28,13 @@ import type { User } from './types';
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** A lookup can be acted on (handover, refresh) for this long; after that, scan again. */
-export const LOOKUP_TTL_MINUTES = 240;
+/**
+ * A lookup is a short session that belongs to the staff member who made it: only they can act on
+ * it (refresh, handover), and only for this long — one customer at the desk. After that, scan
+ * again. A retry of a handover already recorded still returns its receipt (idempotency is
+ * checked before the lookup).
+ */
+export const LOOKUP_TTL_MINUTES = 30;
 const MAX_TICKETS_PER_HANDOVER = 200;
 
 export type LookupMethod = 'QR' | 'EMAIL';
@@ -368,12 +374,19 @@ export async function lookupByEmail(staff: User, input: { email?: unknown; booki
 
 type LookupEvent = { id: string; customer_id: string | null; method: LookupMethod; created_at: Date; fresh: boolean; event_type: string };
 
-async function loadLookup(db: Db, lookupId: unknown): Promise<LookupEvent> {
+/**
+ * The staff member's own, recent, successful lookup. Someone else's lookup id is answered exactly
+ * like an unknown one (no hint that it exists), so a copied id is useless to another account.
+ */
+async function loadLookup(db: Db, staff: User, lookupId: unknown): Promise<LookupEvent> {
   requireValue(typeof lookupId === 'string' && UUID.test(lookupId), 'Scan the customer again.', 400);
   const row = (await db.query<LookupEvent>(
-    `SELECT id, customer_id, method, created_at, event_type, created_at > now() - $2 * interval '1 minute' fresh
-     FROM scan_handover_events WHERE id=$1`,
-    [lookupId, LOOKUP_TTL_MINUTES],
+    `SELECT e.id, e.customer_id, e.method, e.created_at, e.event_type, e.created_at > now() - $2 * interval '1 minute' fresh
+     FROM scan_handover_events e
+     -- …and the account still holds a handover role now (removed staff cannot finish a lookup).
+     JOIN users u ON u.id=e.staff_id AND u.role = ANY($4::text[])
+     WHERE e.id=$1 AND e.staff_id=$3`,
+    [lookupId, LOOKUP_TTL_MINUTES, staff.id, ['owner', ...GATE_ROLES]],
   )).rows[0];
   requireValue(row && row.customer_id && ['QR_SCAN_SUCCESS', 'QR_SCAN_DUPLICATE', 'EMAIL_LOOKUP_SUCCESS'].includes(row.event_type), 'Scan the customer again.', 404);
   if (!row!.fresh) throw new AppError(409, 'This lookup has expired. Scan the QR code or search the email again.', 'LOOKUP_EXPIRED');
@@ -382,10 +395,9 @@ async function loadLookup(db: Db, lookupId: unknown): Promise<LookupEvent> {
 
 /** The customer of an earlier lookup, re-read (after a conflict or to refresh the screen). No new event. */
 export async function refreshOverview(staff: User, lookupId: unknown): Promise<CustomerOverview> {
-  void staff;
   return transaction(async (c) => {
     await assertHandoverEnabled(c);
-    const lookup = await loadLookup(c, lookupId);
+    const lookup = await loadLookup(c, staff, lookupId);
     const customer = await loadCustomer(c, lookup.customer_id!);
     requireValue(customer, 'Customer record not found.', 404);
     return overviewFor(c, customer!, lookup, lookup.method, null);
@@ -476,7 +488,7 @@ export async function performHandover(staff: User, input: { requestId?: unknown;
     const digest = hash(JSON.stringify({ op: 'PHYSICAL_HANDOVER', staff: staff.id, lookup: lookupId, tickets: ticketIds, verification: rawVerification(input.verification) }));
     const replay = await replayIfDone(c, staff, requestId!, digest);
     if (replay) return replay;
-    const lookup = await loadLookup(c, lookupId);
+    const lookup = await loadLookup(c, staff, lookupId);
     const verification = parseVerification(lookup.method, input.verification);
 
     await assertHandoverEnabled(c, 'share');
