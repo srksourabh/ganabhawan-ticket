@@ -1,5 +1,5 @@
 import { transaction } from './db';
-import { requireValue } from './errors';
+import { AppError, requireValue } from './errors';
 import { hash } from './security';
 import { audit } from './audit';
 import type { User } from './types';
@@ -9,13 +9,13 @@ import { bookingPaymentMode, isTestPaymentInLiveMode } from './payment-mode';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Reason codes stored with every scan for reporting (the customer-facing result is unchanged). */
-export type ScanCode = 'ADMITTED' | 'DUPLICATE' | 'NOT_SCOPED' | 'DEVICE_REVOKED' | 'SHOW_NOT_OPEN' | 'OUTSIDE_WINDOW' | 'UNKNOWN_CREDENTIAL' | 'TICKET_INACTIVE' | 'WRONG_SHOW' | 'TEST_PAYMENT';
+export type ScanCode = 'ADMITTED' | 'DUPLICATE' | 'NOT_SCOPED' | 'DEVICE_REVOKED' | 'SHOW_NOT_OPEN' | 'OUTSIDE_WINDOW' | 'UNKNOWN_CREDENTIAL' | 'TICKET_INACTIVE' | 'WRONG_SHOW' | 'TEST_PAYMENT' | 'BOOKING_INACTIVE';
 
 /** One row per scan request: who, where, which ticket and show, and the outcome. */
 async function logScan(c: Client, staff: User, input: AdmitInput, digest: string, result: AdmitResult, code: ScanCode, ticketId: string | null = null) {
   await c.query(
     'INSERT INTO scan_requests(id,actor_id,input_digest,result,show_id,gate,device_id,ticket_id,outcome,code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-    [input.requestId, staff.id, digest, JSON.stringify(result), UUID.test(input.showId) ? input.showId : null,
+    [input.requestId, staff.id, digest, JSON.stringify(result), UUID.test(input.showId) ? input.showId.toLowerCase() : null,
       input.gateId || null, input.deviceId || null, ticketId, result.result, code],
   );
 }
@@ -50,16 +50,27 @@ export async function admit(staff: User, input: AdmitInput): Promise<AdmitResult
     'You do not have permission to scan tickets.',
     403,
   );
+  // Malformed input is a 400, never a database error (500).
+  requireValue(typeof input.requestId === 'string' && UUID.test(input.requestId), 'Invalid request id.', 400);
+  requireValue(typeof input.showId === 'string' && UUID.test(input.showId), 'Choose a performance.', 400);
+  requireValue(typeof input.ticketToken === 'string' && input.ticketToken.length > 0 && input.ticketToken.length <= 512, 'Scan a ticket QR code.', 400);
 
   return transaction(async (c) => {
-    // Idempotency: if requestId already processed, return prior result
-    const prior = await c.query<{ result: Record<string, unknown> }>(
-      'SELECT result FROM scan_requests WHERE id=$1',
+    // Concurrent requests with the same id (double tap, retry): one at a time, so the second replays.
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['scan-request:' + input.requestId]);
+    // Idempotency: a request id already processed returns its prior result, but ONLY for the same
+    // staff member, ticket, show, gate and device. Reusing the id for anything else is refused
+    // (it must never replay an unrelated "ADMITTED").
+    const prior = await c.query<{ result: Record<string, unknown>; actor_id: string; input_digest: string; show_id: string | null; gate: string | null; device_id: string | null }>(
+      'SELECT result, actor_id, input_digest, show_id, gate, device_id FROM scan_requests WHERE id=$1',
       [input.requestId],
     );
     if (prior.rows[0]) {
-      const r = prior.rows[0].result as unknown as AdmitResult;
-      return r;
+      const p = prior.rows[0];
+      const same = p.actor_id === staff.id && p.input_digest === hash(input.ticketToken) && (p.show_id ?? '') === input.showId.toLowerCase()
+        && (p.gate ?? '') === (input.gateId || '') && (p.device_id ?? '') === (input.deviceId || '');
+      if (!same) throw new AppError(409, 'This scan request id was already used for a different scan. Scan again.', 'IDEMPOTENCY_KEY_REUSED');
+      return p.result as unknown as AdmitResult;
     }
 
     // Validate staff scope for this show + gate + device (owner bypasses)
@@ -152,6 +163,22 @@ export async function admit(staff: User, input: AdmitInput): Promise<AdmitResult
         reason: 'No active entitlement for this show.',
       };
       await logScan(c, staff, input, tokenDigest, result, 'WRONG_SHOW', ticket_id);
+      return result;
+    }
+
+    // A cancelled or refunded booking never admits, even if its QR credential was not revoked
+    // (defence in depth: every cancel path revokes it, but entry must not depend on that alone).
+    const booking = (await c.query<{ status: string; refunded: boolean }>(
+      `SELECT b.status, EXISTS(
+         SELECT 1 FROM refunds r WHERE r.booking_id=b.id AND r.state<>'FAILED' AND r.payment_id=(
+           SELECT p.id FROM payments p WHERE p.state='CAPTURED' AND (p.booking_id=b.id OR (b.checkout_id IS NOT NULL AND p.checkout_id=b.checkout_id))
+           ORDER BY p.created_at, p.id LIMIT 1)) refunded
+       FROM bookings b WHERE b.id=$1`,
+      [ticket.rows[0].booking_id],
+    )).rows[0];
+    if (!booking || booking.status !== 'CONFIRMED' || booking.refunded) {
+      const result: AdmitResult = { result: 'DENIED', reason: 'This booking was cancelled or refunded: not valid for entry.' };
+      await logScan(c, staff, input, tokenDigest, result, 'BOOKING_INACTIVE', ticket_id);
       return result;
     }
 
