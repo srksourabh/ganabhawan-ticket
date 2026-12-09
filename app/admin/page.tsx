@@ -13,9 +13,12 @@ import SeasonsPanel from '@/components/admin/SeasonsPanel';
 import StaffPanel from '@/components/admin/StaffPanel';
 import MetricsPanel from '@/components/admin/MetricsPanel';
 import PricingPanel from '@/components/admin/PricingPanel';
+import ScannerPanel from '@/components/admin/ScannerPanel';
+import SalesPanel from '@/components/admin/SalesPanel';
+import HandoverLogsPanel from '@/components/admin/HandoverLogsPanel';
 import { zoneLabel } from '@/lib/i18n';
 
-type Tab = 'festival' | 'shows' | 'availability' | 'seasons' | 'prices' | 'zones' | 'inventory' | 'staff' | 'metrics';
+type Tab = 'festival' | 'shows' | 'availability' | 'seasons' | 'prices' | 'zones' | 'inventory' | 'staff' | 'metrics' | 'sales' | 'scanner' | 'handover';
 /** What each role can open. The UI only mirrors this: every admin API checks the role itself. */
 const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'festival', label: 'Festival & theatre', roles: ['owner', 'inventory'] },
@@ -27,6 +30,9 @@ const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'zones', label: 'Auditorium zones', roles: ['owner', 'inventory'] },
   { id: 'staff', label: 'Staff', roles: ['owner'] },
   { id: 'metrics', label: 'Metrics', roles: ['owner', 'inventory', 'finance'] },
+  { id: 'sales', label: 'Booking Sales Management', roles: ['owner', 'inventory'] },
+  { id: 'scanner', label: 'Scanner Management', roles: ['owner', 'inventory'] },
+  { id: 'handover', label: 'Scan & Handover Logs', roles: ['owner', 'inventory', 'finance', 'desk'] },
 ];
 const CATALOGUE_ROLES = ['owner', 'inventory'];
 
@@ -570,6 +576,9 @@ export default function AdminPage() {
       {tab === 'inventory' && <InventoryPanel onChanged={() => { void load(); }} />}
       {tab === 'staff' && profile?.role === 'owner' && <StaffPanel />}
       {tab === 'metrics' && <MetricsPanel shows={shows} />}
+      {tab === 'sales' && <SalesPanel />}
+      {tab === 'scanner' && <ScannerPanel />}
+      {tab === 'handover' && <HandoverLogsPanel />}
 
       {tab === 'zones' && (
         <div className="card stack admin__panel">
