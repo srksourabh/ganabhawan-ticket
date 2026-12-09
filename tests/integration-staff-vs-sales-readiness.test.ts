@@ -117,7 +117,8 @@ for (const [label, missing] of [['email delivery not configured', EMAIL], ['Razo
       '/api/booking-attempts', '/api/bookings', '/api/checkouts/abc', '/api/tickets/x/resend', '/api/cron/worker', '/api/auth/password-reset', '/api/adminx'];
     await without(missing, async () => {
       for (const path of ['/api/auth/password', '/api/auth/logout', '/api/auth/me', '/api/admin/me', '/api/admin/staff', '/api/admin/inventory',
-        '/api/admin/metrics', '/api/admission/scan', '/api/ops/status', '/api/posters/abc']) {
+        '/api/admin/metrics', '/api/admission/scan', '/api/handover/lookup', '/api/handover/confirm', '/api/handover/events',
+        '/api/admin/scanner', '/api/admin/sales-controls', '/api/admin/handover-logs/export', '/api/ops/status', '/api/posters/abc']) {
         assert.equal(gate.apiRefusal(path), null, `${path} allowed for staff`);
       }
       if (label === 'email delivery not configured') {

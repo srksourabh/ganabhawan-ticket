@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { GatePage } from './pages/GatePage';
 
-test.describe('Ticket Checking Gate App (/gate)', () => {
+test.describe('Programme admission gate app (/gate/admission)', () => {
   test.beforeEach(async ({ page }) => {
     // Mock catalogue to provide a stable show option
     await page.route('**/api/catalogue', async (route) => {
