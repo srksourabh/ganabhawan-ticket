@@ -128,7 +128,9 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
       setPhase('success');
       return;
     }
-    if ('network' in res && res.network) { setPhase('interrupted'); return; }
+    // No answer, or the server could not confirm the outcome (database unreachable or lost during
+    // saving): the status is unknown — never shown as "not handed over". Retry resends the same request id.
+    if (('network' in res && res.network) || res.status >= 500) { setPhase('interrupted'); return; }
     const body = res.body as { error?: string; message?: string; code?: string; overview?: CustomerOverview };
     setPending(null);
     if (body.overview) {
