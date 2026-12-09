@@ -69,7 +69,7 @@ async function buy(productId: string, quantity = 2) {
   return { bookingId: h.id, tokens };
 }
 
-const scan = (who: User, showId: string, ticketToken: string, requestId = randomUUID(), gate = 'gate-one') =>
+const scan = (who: User, showId: string, ticketToken: string, requestId: string = randomUUID(), gate = 'gate-one') =>
   admission.admit(who, { requestId, ticketToken, showId, gateId: gate, deviceId: gate });
 
 test('a request id replays only the identical scan; reusing it for another ticket is refused, never a false ADMITTED', { skip }, async () => {
