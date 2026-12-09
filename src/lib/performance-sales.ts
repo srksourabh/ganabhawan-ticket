@@ -4,6 +4,7 @@ import { requireValue } from './errors';
 import { configurationProblems, publicSalesOpen } from './env';
 import { performanceAvailability, zoneAvailability, type PerformanceAvailability, type ZoneAvailability } from './availability';
 import { ZONES } from './inventory-admin';
+import { recordSalesEvent } from './operations-settings';
 import type { User } from './types';
 
 /**
@@ -113,6 +114,11 @@ export async function setPerformanceSales(user: User, showId: string, input: { o
     }
     await audit(c, user.id, open ? 'show.sales.open' : 'show.sales.close', showId, {
       zone, products: changed.map((p) => ({ id: p.id, zone: p.category, before: p.enabled, after: open })),
+    });
+    // Also in the central scan/handover log (Booking Sales Management history).
+    await recordSalesEvent(c, user, {
+      setting: 'PROGRAMME_SALES', label: `${show.title}${zone ? ` · ${zone}` : ''}`, previous: changed.length > 0 ? !open : open, open,
+      detail: { showId, zone, changed: changed.length },
     });
     return { ok: true, open, zone, changed: changed.length };
   }, true);

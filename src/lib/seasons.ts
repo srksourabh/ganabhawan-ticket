@@ -7,6 +7,7 @@ import { configurationProblems, publicSalesOpen, seasonTicketSalesEnabled } from
 import { addShowToSeason, createSeasonProduct } from './inventory-admin';
 import type { User } from './types';
 import { assertSeasonFinalPrice, seasonProductPricing } from './pricing';
+import { recordSalesEvent } from './operations-settings';
 
 /**
  * Season management for the admin dashboard. There is no separate "season" entity in the
@@ -139,6 +140,10 @@ export async function updateSeason(user: User, id: string, input: Record<string,
       'UPDATE products SET name=$1, name_bn=$2, price=$3, enabled=$4, version=version+1 WHERE id=$5 RETURNING version',
       [next.name, next.name_bn, next.price, next.enabled, id]))!;
     await audit(c, user.id, 'product.season.update', id, { before, after });
+    // "On sale" of one season pass is an online-sales switch: also in the central log.
+    if (before.enabled !== after.enabled) {
+      await recordSalesEvent(c, user, { setting: 'SEASON_PRODUCT_SALES', label: `${after.name} (${p!.category})`, previous: before.enabled, open: after.enabled, detail: { productId: id } });
+    }
     return { id, ...after, version: Number(updated.version), changed: Object.keys(fields) };
   }, true);
 }

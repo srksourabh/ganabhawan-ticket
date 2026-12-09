@@ -1,6 +1,7 @@
 import { query, transaction, one, type Client } from './db';
 import { requireValue } from './errors';
 import { productSellState, type SaleWindow, type SellState } from './availability';
+import { DEFAULT_SETTINGS, loadOperationsSettings, onlineSalesAllowed, type OperationsSettings } from './operations-settings';
 
 /**
  * The signed-in customer's unpaid cart, stored on the server (cart_items), never
@@ -21,6 +22,8 @@ export interface AccountCartLine {
   productId: string; quantity: number; name: string; nameBn: string; category: string; kind: string;
   unitPrice: number; version: number; showTitle: string; showTitleBn: string; startsAt: string;
   state: CartLineState; available: number;
+  /** Set when an admin closed online booking for this ticket type (Booking Sales Management). */
+  closedReason?: 'ONLINE_BOOKING_CLOSED';
 }
 export interface CartNotice { productId: string; reason: 'UNAVAILABLE' | 'CLOSED' | 'SOLD_OUT' | 'REDUCED' | 'LIMIT' }
 
@@ -56,17 +59,19 @@ async function loadProducts(db: { query: Client['query'] }, ids: string[]) {
 }
 
 /** Live state of one product for a cart line (same rule as the catalogue and checkout). */
-function lineState(p: ProductRow | undefined, nowMs = Date.now()): { state: CartLineState; available: number; expired: boolean } {
+type LineState = { state: CartLineState; available: number; expired: boolean; closedReason?: 'ONLINE_BOOKING_CLOSED' };
+function lineState(p: ProductRow | undefined, nowMs = Date.now(), settings: OperationsSettings = DEFAULT_SETTINGS): LineState {
   if (!p) return { state: 'UNAVAILABLE', available: 0, expired: true };
   const expired = !p.coverage.some((s) => s.status !== 'CANCELLED' && new Date(s.ends_at).getTime() > nowMs);
   if (!p.enabled || p.festival_status !== 'PUBLISHED') return { state: 'UNAVAILABLE', available: 0, expired };
+  if (!onlineSalesAllowed(settings, p.kind)) return { state: 'CLOSED', available: 0, expired, closedReason: 'ONLINE_BOOKING_CLOSED' };
   const kind = p.kind === 'SEASON' ? 'SEASON' : 'DAILY';
   const window: SaleWindow = { kind, opensAt: p.booking_opens_at, closesAt: kind === 'SEASON' ? p.season_closes_at : undefined };
   const { state, available } = productSellState(p.kind, p.coverage, p.cap === null ? null : Number(p.cap), Number(p.cap_used), nowMs, undefined, window);
   return { state, available, expired };
 }
 
-function toLine(productId: string, quantity: number, p: ProductRow, s: { state: CartLineState; available: number }, nowMs = Date.now()): AccountCartLine {
+function toLine(productId: string, quantity: number, p: ProductRow, s: { state: CartLineState; available: number; closedReason?: 'ONLINE_BOOKING_CLOSED' }, nowMs = Date.now()): AccountCartLine {
   // The performance shown: the next one still to start (the last one if all started).
   const next = p.coverage.find((c) => c.status !== 'CANCELLED' && new Date(c.starts_at).getTime() > nowMs) ?? p.coverage.at(-1);
   return {
@@ -74,6 +79,7 @@ function toLine(productId: string, quantity: number, p: ProductRow, s: { state: 
     unitPrice: Number(p.price), version: Number(p.version),
     showTitle: p.kind === 'SEASON' ? '' : next?.title ?? '', showTitleBn: p.kind === 'SEASON' ? '' : next?.title_bn ?? '',
     startsAt: next ? new Date(next.starts_at).toISOString() : '', state: s.state, available: s.available,
+    ...(s.closedReason ? { closedReason: s.closedReason } : {}),
   };
 }
 
@@ -85,9 +91,10 @@ async function readIn(c: Client, userId: string) {
   await c.query(`DELETE FROM cart_items ci WHERE ci.user_id=$1 AND ${EXPIRED}`, [userId]);
   const items = (await c.query<{ product_id: string; quantity: number }>('SELECT product_id, quantity FROM cart_items WHERE user_id=$1 ORDER BY updated_at, product_id', [userId])).rows;
   const products = await loadProducts(c, items.map((i) => i.product_id));
+  const settings = await loadOperationsSettings(c);
   return items.flatMap((i) => {
     const p = products.get(i.product_id);
-    return p ? [toLine(i.product_id, Number(i.quantity), p, lineState(p))] : [];
+    return p ? [toLine(i.product_id, Number(i.quantity), p, lineState(p, Date.now(), settings))] : [];
   });
 }
 
@@ -156,10 +163,11 @@ export async function mergeGuestCart(userId: string, guestCartId: unknown, raw: 
       .map((r) => [r.product_id, Number(r.quantity)]));
     const products = await loadProducts(c, lines.map((l) => l.productId));
     const notices: CartNotice[] = [];
+    const settings = await loadOperationsSettings(c);
     let total = [...existing.values()].reduce((n, q) => n + q, 0);
     for (const l of lines) {
       const p = products.get(l.productId);
-      const s = lineState(p);
+      const s = lineState(p, Date.now(), settings);
       if (!p || s.state === 'UNAVAILABLE') { notices.push({ productId: l.productId, reason: 'UNAVAILABLE' }); continue; }
       if (s.state === 'CLOSED') { notices.push({ productId: l.productId, reason: 'CLOSED' }); continue; }
       if (s.state === 'SOLD_OUT') { notices.push({ productId: l.productId, reason: 'SOLD_OUT' }); continue; }
