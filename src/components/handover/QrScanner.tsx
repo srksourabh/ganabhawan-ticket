@@ -1,19 +1,37 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { decodeLuminance, luminanceOf } from './qr-decode';
 
 type Device = { deviceId: string; label: string };
+type Detector = { detect(source: CanvasImageSource): Promise<{ rawValue: string }[]> };
 const REAR = /back|rear|environment|trás|arrière/i;
 const STORE = 'handover-camera';
+const FRAME_MS = 200;
+const MAX_SIDE = 720;
+
+/** The browser's own QR detector when it has one (Chrome on Android, macOS); else null. */
+async function nativeDetector(): Promise<Detector | null> {
+  const BD = (globalThis as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
+  if (!BD) return null;
+  try {
+    const formats = (await BD.getSupportedFormats?.()) ?? [];
+    return formats.includes('qr_code') ? new BD({ formats: ['qr_code'] }) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Camera QR reader for the handover desk. Starts on the rear camera (facingMode environment),
- * lets staff choose another camera (remembered on this device), and stops after the first code
- * it reads so one QR is never submitted twice.
+ * lets staff choose another camera (remembered on this device), reads a few frames a second
+ * (native BarcodeDetector, else zxing in four orientations: qr-decode.ts) and stops after the
+ * first code it reads, so one QR is never submitted twice.
  */
 export default function QrScanner({ onScan, disabled }: { onScan: (text: string) => void; disabled?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const stopRef = useRef<(() => void) | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<number | null>(null);
   const handled = useRef(false);
   const [on, setOn] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -21,13 +39,16 @@ export default function QrScanner({ onScan, disabled }: { onScan: (text: string)
   const [devices, setDevices] = useState<Device[]>([]);
   const [deviceId, setDeviceId] = useState('');
 
-  const stop = useCallback(() => {
-    stopRef.current?.();
-    stopRef.current = null;
-    setOn(false);
+  const release = useCallback(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
   }, []);
-  // Released when the screen changes; the reader also stops itself after the first code it reads.
-  useEffect(() => stop, [stop]);
+  const stop = useCallback(() => { release(); setOn(false); }, [release]);
+  // Released when the screen changes.
+  useEffect(() => release, [release]);
 
   async function start(chosen = deviceId) {
     const video = videoRef.current;
@@ -35,30 +56,56 @@ export default function QrScanner({ onScan, disabled }: { onScan: (text: string)
     setNote('');
     setStarting(true);
     handled.current = false;
-    stop();
+    release();
     try {
-      const { BrowserQRCodeReader } = await import('@zxing/browser');
-      const reader = new BrowserQRCodeReader();
-      const onResult = (found: { getText(): string } | undefined) => {
-        const text = found?.getText();
-        if (!text || handled.current) return;
-        handled.current = true;
-        stop();
-        onScan(text);
-      };
-      const controls = chosen
-        ? await reader.decodeFromVideoDevice(chosen, video, onResult)
-        : await reader.decodeFromConstraints({ audio: false, video: { facingMode: { ideal: 'environment' } } }, video, onResult);
-      stopRef.current = () => controls.stop();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: chosen ? { deviceId: { exact: chosen } } : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      streamRef.current = stream;
+      video.srcObject = stream;
+      await video.play();
       setOn(true);
       // Camera names are only readable after permission was granted.
-      const list = (await BrowserQRCodeReader.listVideoInputDevices()).map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
+      const list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput')
+        .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
       setDevices(list);
       if (!chosen) {
         const saved = localStorage.getItem(STORE);
-        const current = (video.srcObject as MediaStream | null)?.getVideoTracks()[0]?.getSettings().deviceId;
+        const current = stream.getVideoTracks()[0]?.getSettings().deviceId;
         setDeviceId(list.find((d) => d.deviceId === saved)?.deviceId ?? current ?? list.find((d) => REAR.test(d.label))?.deviceId ?? '');
       }
+      const detector = await nativeDetector();
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const tick = async () => {
+        if (handled.current || streamRef.current !== stream) return;
+        let text: string | null = null;
+        try {
+          if (video.readyState >= 2 && video.videoWidth > 0) {
+            if (detector) {
+              text = (await detector.detect(video))[0]?.rawValue ?? null;
+            } else if (ctx) {
+              const k = Math.min(1, MAX_SIDE / Math.max(video.videoWidth, video.videoHeight));
+              canvas.width = Math.round(video.videoWidth * k);
+              canvas.height = Math.round(video.videoHeight * k);
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              text = decodeLuminance(luminanceOf(img.data, img.width, img.height), img.width, img.height);
+            }
+          }
+        } catch {
+          text = null;
+        }
+        if (text && !handled.current) {
+          handled.current = true;
+          stop();
+          onScan(text);
+          return;
+        }
+        if (streamRef.current === stream) timerRef.current = window.setTimeout(() => { void tick(); }, FRAME_MS);
+      };
+      void tick();
     } catch {
       setNote('The camera could not be started. Allow camera access in the browser, or search by customer email.');
       stop();
