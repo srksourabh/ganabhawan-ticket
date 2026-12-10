@@ -36,8 +36,9 @@ export class CartPage {
     version: number;
     quantity: number;
   }>) {
+    // The guest cart lives under GUEST_CART_KEY (src/lib/cart-storage.ts); account carts are on the server.
     await this.page.addInitScript((cartItems) => {
-      window.localStorage.setItem('samatat-cart', JSON.stringify(cartItems));
+      window.localStorage.setItem('samatat-cart:guest', JSON.stringify(cartItems));
       window.localStorage.setItem('samatat-locale', 'en');
       document.cookie = 'samatat-locale=en;path=/;max-age=31536000';
     }, items);

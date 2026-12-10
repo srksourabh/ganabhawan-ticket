@@ -1,95 +1,69 @@
-import { test, expect } from '@playwright/test';
+/**
+ * Programme admission at the door (/gate/admission), end to end against the real server:
+ * real staff sign-in, the real catalogue, the real /api/admission/scan with a ticket bought
+ * through the real purchase code (live-mode payment, synthetic). Nothing is mocked.
+ *
+ * It ADDS records (seed-e2e.ts), so it runs only against a server on a LOCAL database:
+ *   E2E_LOCAL_DATABASE=yes BASE_URL=http://localhost:3312 E2E_CLERK_PLACEHOLDER=1 npx playwright test tests/e2e/gate.spec.ts
+ * with the same DATABASE_URL, CREDENTIAL_KEY and RAZORPAY_KEY_ID (rzp_live_…) as the server.
+ */
+import { expect, test, type BrowserContext } from '@playwright/test';
 import { GatePage } from './pages/GatePage';
+import { LOCAL_DATA_RUN, prepareContext, seedLocal, staffSignIn, type E2ESeed } from './support/local';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(!LOCAL_DATA_RUN, 'Adds tickets and staff: set E2E_LOCAL_DATABASE=yes and a loopback BASE_URL for a server on a local database.');
+
+let seed: E2ESeed;
+let session: Awaited<ReturnType<BrowserContext['cookies']>> = [];
+test.beforeAll(async () => { seed = await seedLocal(); });
+test.beforeEach(async ({ context }) => { await prepareContext(context); });
+
+/** The programme picker (the other select on the page chooses the gate device). */
+const programmeSelect = (page: import('@playwright/test').Page) => page.locator('select').filter({ has: page.locator(`option[value="${seed.gateShow.id}"]`) });
+
+async function signedIn(page: import('@playwright/test').Page) {
+  if (!session.length) session = await staffSignIn(page, 'gate', seed.scanner.email, seed.scanner.password);
+  else await page.context().addCookies(session);
+  const gate = new GatePage(page);
+  await gate.goto();
+  await programmeSelect(page).selectOption(seed.gateShow.id);
+  return gate;
+}
 
 test.describe('Programme admission gate app (/gate/admission)', () => {
-  test.beforeEach(async ({ page }) => {
-    // Mock catalogue to provide a stable show option
-    await page.route('**/api/catalogue', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          shows: [
-            {
-              id: 'show-2026-12-19',
-              title: 'Opening Play - Samatat Natyomela',
-              starts_at: '2026-12-19T18:00:00.000Z',
-            },
-          ],
-        }),
-      });
-    });
+  test('without a staff session the scanner sends you to the gate login', async ({ page }) => {
+    await page.goto('/gate/admission');
+    await page.waitForURL(/\/gate\/login/);
+    await expect(page.locator('input[name="email"]')).toBeVisible();
   });
 
-  test('should display gate scanning interface with show selected', async ({ page }) => {
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-
-    await expect(gatePage.tokenInput).toBeVisible();
-    await expect(gatePage.scanButton).toBeVisible();
-    await expect(gatePage.cameraButton).toBeVisible();
+  test('a signed-in scanner sees the scanning interface with the programme listed', async ({ page }) => {
+    const gate = await signedIn(page);
+    await expect(programmeSelect(page).locator('option', { hasText: seed.gateShow.title })).toHaveCount(1);
+    await expect(gate.tokenInput).toBeVisible();
+    await expect(gate.scanButton).toBeVisible();
+    await expect(gate.cameraButton).toBeVisible();
   });
 
-  test('should successfully admit a valid ticket token on first scan', async ({ page }) => {
-    // Intercept scan endpoint to simulate valid admission
-    await page.route('**/api/admission/scan', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          result: 'ADMITTED',
-          receiptId: 'adm-receipt-12345',
-        }),
-      });
-    });
-
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-    await gatePage.scanToken('valid-crypto-ticket-token-001');
-
-    await gatePage.expectAdmitted();
-    await expect(page.locator('text=adm-receipt-12345')).toBeVisible();
-
-    // Click next guest resets the view
-    await gatePage.clickNext();
-    await expect(gatePage.tokenInput).toBeVisible();
+  test('a valid live-paid ticket is admitted on the first scan', async ({ page }) => {
+    const gate = await signedIn(page);
+    await gate.scanToken(seed.ticket.token);
+    await gate.expectAdmitted();
+    await gate.clickNext(); // back to scanning (the camera may be unavailable in a headless browser)
+    await expect(gate.tokenInput).toBeVisible();
   });
 
-  test('should reject already used ticket with DENIED alert on duplicate scan', async ({ page }) => {
-    // Intercept scan endpoint to simulate already admitted ticket
-    await page.route('**/api/admission/scan', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          result: 'DENIED',
-          reason: 'Ticket already admitted for this show.',
-        }),
-      });
-    });
-
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-    await gatePage.scanToken('used-ticket-token-999');
-
-    await gatePage.expectDenied(/Ticket already admitted for this show/i);
+  test('the same ticket scanned again is DENIED', async ({ page }) => {
+    const gate = await signedIn(page);
+    await gate.scanToken(seed.ticket.token);
+    await gate.expectDenied();
   });
 
-  test('should handle unauthorized gatekeeper attempt (401/403)', async ({ page }) => {
-    await page.route('**/api/admission/scan', async (route) => {
-      await route.fulfill({
-        status: 403,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          error: 'Staff not authorized for this show, gate, or device.',
-        }),
-      });
-    });
-
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-    await gatePage.scanToken('ticket-token-test');
-
-    await gatePage.expectDenied(/Staff not authorized/i);
+  test('a fabricated code is never admitted', async ({ page }) => {
+    const gate = await signedIn(page);
+    await gate.scanToken(`fabricated-${seed.stamp}-not-a-ticket`);
+    await expect(gate.resultCard).toHaveClass(/gate-result--(DENIED|UNKNOWN)/);
+    await expect(gate.resultCard).not.toHaveClass(/gate-result--ADMITTED/);
   });
 });

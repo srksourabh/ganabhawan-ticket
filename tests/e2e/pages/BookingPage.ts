@@ -1,9 +1,11 @@
 import { Page, Locator } from '@playwright/test';
 
+/** /book/<productId>: buyer details, quantity and "Add to cart" (payment happens at /cart/checkout). */
 export class BookingPage {
   readonly page: Page;
   readonly nameInput: Locator;
-  readonly contactInput: Locator;
+  readonly emailInput: Locator;
+  readonly phoneInput: Locator;
   readonly qtySelect: Locator;
   readonly addToCartButton: Locator;
   readonly reserveButton: Locator;
@@ -13,10 +15,11 @@ export class BookingPage {
   constructor(page: Page) {
     this.page = page;
     this.nameInput = page.locator('#buyer-name');
-    this.contactInput = page.locator('#buyer-contact');
+    this.emailInput = page.locator('#buyer-email');
+    this.phoneInput = page.locator('#buyer-phone');
     this.qtySelect = page.locator('#qty');
     this.addToCartButton = page.locator('button', { hasText: /Add to cart|কার্টে যোগ করুন/i });
-    this.reserveButton = page.locator('a[href="/cart"], button', { hasText: /Reserve|Pay|চেকআউট|রিজার্ভ/i });
+    this.reserveButton = page.locator('a[href="/cart"]', { hasText: /Continue to payment|পেমেন্ট/i });
     this.errorMessage = page.locator('p[role="alert"]');
     this.successBanner = page.locator('.banner--ok');
   }
@@ -29,13 +32,12 @@ export class BookingPage {
     await this.page.waitForLoadState('domcontentloaded');
   }
 
-  async fillBuyerDetails(name: string, contact: string, quantity = 1) {
+  async fillBuyerDetails(name: string, email: string, phone: string, quantity = 1) {
     await this.nameInput.waitFor({ state: 'visible' });
     await this.nameInput.fill(name);
-    await this.contactInput.fill(contact);
-    if (await this.qtySelect.isVisible()) {
-      await this.qtySelect.selectOption(`${quantity}`);
-    }
+    await this.emailInput.fill(email);
+    await this.phoneInput.fill(phone);
+    await this.qtySelect.selectOption(`${quantity}`);
   }
 
   async addToCart() {
