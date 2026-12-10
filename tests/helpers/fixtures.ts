@@ -36,6 +36,10 @@ export function useLiveStagingEnv() {
     // The organisation's copy of each ticket email is OFF here so existing tests count customer
     // emails only; it is tested in integration-ticket-email.test.ts.
     TICKET_COPY_EMAIL: 'off',
+    // Door QR admission ON here so the existing admission tests keep covering the preserved
+    // implementation; physical-ticket-only entry (the production default) is tested in
+    // integration-entry-policy.test.ts.
+    ENTRY_POLICY: 'digital-qr',
     RESEND_API_KEY: 're_integration',
     EMAIL_FROM: 'tickets@tickets.test',
     ALLOW_PUBLIC_SALES: 'true',

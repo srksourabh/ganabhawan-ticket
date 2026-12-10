@@ -245,6 +245,21 @@ export function clerkDevelopmentInstanceAllowed(): boolean {
   return (process.env.CLERK_DEVELOPMENT_INSTANCE_ALLOWED ?? '').trim().toLowerCase() === 'true';
 }
 
+export type EntryPolicy = 'PHYSICAL_TICKET_ONLY' | 'DIGITAL_QR';
+
+/**
+ * ENTRY_POLICY, how people enter the auditorium. A deployment setting (Cloudflare Worker variable),
+ * deliberately NOT a switch in the admin screens: no staff account can change it.
+ *  - unset / anything else → PHYSICAL_TICKET_ONLY (the default): customers enter with the physical
+ *    ticket collected at the handover desk; the door QR scanner (/api/admission/scan) refuses every
+ *    request, so a customer QR is never an alternative way in.
+ *  - exactly "digital-qr" → DIGITAL_QR: the programme admission scanner works as before.
+ * Switching the handover scanner off never turns digital admission on.
+ */
+export function entryPolicy(): EntryPolicy {
+  return (process.env.ENTRY_POLICY ?? '').trim().toLowerCase() === 'digital-qr' ? 'DIGITAL_QR' : 'PHYSICAL_TICKET_ONLY';
+}
+
 /** The operator's global switch for NEW public purchases (ALLOW_PUBLIC_SALES exactly "true"; local development aside). */
 export function publicSalesOpen(): boolean {
   return developmentAdaptersAllowed() || process.env.ALLOW_PUBLIC_SALES === 'true';

@@ -7,7 +7,7 @@ import ScanHandover from './ScanHandover';
 import HandoverLog from './HandoverLog';
 import { HANDOVER_DISABLED_TEXT, api } from './format';
 
-type Status = { enabled: boolean; ready: boolean; staff: { id: string; name: string; role: string } };
+type Status = { enabled: boolean; ready: boolean; entryPolicy?: 'PHYSICAL_TICKET_ONLY' | 'DIGITAL_QR'; staff: { id: string; name: string; role: string } };
 type Tab = 'scan' | 'dashboard';
 
 /**
@@ -93,9 +93,13 @@ export default function HandoverApp() {
         {status && tab === 'dashboard' && <HandoverLog mode="scanner" initialHandover={dashboardRef} />}
       </div>
 
-      <p className="ho-small ho-foot">
-        <Link href="/gate/admission">Programme admission (door scanning)</Link> is separate: handing over physical tickets never admits anyone to a programme.
-      </p>
+      {status?.entryPolicy === 'DIGITAL_QR' ? (
+        <p className="ho-small ho-foot">
+          <Link href="/gate/admission">Programme admission (door scanning)</Link> is separate: handing over physical tickets never admits anyone to a programme.
+        </p>
+      ) : (
+        <p className="ho-small ho-foot">Entry to the auditorium is by physical ticket only. Customer QR codes are used here, for collecting physical tickets, and are not accepted at the door.</p>
+      )}
     </main>
   );
 }

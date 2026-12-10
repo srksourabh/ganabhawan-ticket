@@ -4,7 +4,7 @@ import { hash } from './security';
 import { audit } from './audit';
 import type { User } from './types';
 import type { Client } from './db';
-import { paymentMode } from './env';
+import { entryPolicy, paymentMode } from './env';
 import { loadTicketFacts, ticketInvalidity, type InvalidCode } from './ticket-eligibility';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,6 +50,9 @@ export interface AdmitResult {
 
 const SCANNER_ROLES = ['scanner', 'supervisor', 'owner'] as const;
 
+export const DIGITAL_ADMISSION_DISABLED_TEXT =
+  'Entry is by physical ticket only. The customer QR code is not accepted at the door: admit customers with their physical ticket, and send anyone without one to the ticket handover desk.';
+
 export function entryAllowed(nowMs: number, startsAtIso: string, entryBefore: number, entryAfter: number) {
   const start = new Date(startsAtIso).getTime();
   if (Number.isNaN(start)) return false;
@@ -64,6 +67,12 @@ export async function admit(staff: User, input: AdmitInput): Promise<AdmitResult
     'You do not have permission to scan tickets.',
     403,
   );
+  // Physical-ticket-only operation (the default): the customer QR is for collecting physical
+  // tickets at the handover desk, never a way in. Refused before anything is read or written, for
+  // every caller including the owner; the admission code below is kept for a future digital entry.
+  if (entryPolicy() !== 'DIGITAL_QR') {
+    throw new AppError(423, DIGITAL_ADMISSION_DISABLED_TEXT, 'DIGITAL_ADMISSION_DISABLED');
+  }
   // Malformed input is a 400, never a database error (500).
   requireValue(typeof input.requestId === 'string' && UUID.test(input.requestId), 'Invalid request id.', 400);
   requireValue(typeof input.showId === 'string' && UUID.test(input.showId), 'Choose a performance.', 400);

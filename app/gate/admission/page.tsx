@@ -30,6 +30,15 @@ export default function GateAdmissionPage() {
   const router = useRouter();
   /** Who is signed in. The scan API enforces every rule itself; this only routes people to the right door. */
   const [staffNote, setStaffNote] = useState('');
+  /** The server's entry policy. Display only: /api/admission/scan enforces it on every request. */
+  const [policy, setPolicy] = useState<'' | 'PHYSICAL_TICKET_ONLY' | 'DIGITAL_QR'>('');
+
+  useEffect(() => {
+    fetch('/api/handover/status', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { entryPolicy?: 'PHYSICAL_TICKET_ONLY' | 'DIGITAL_QR' } | null) => setPolicy(body?.entryPolicy ?? 'PHYSICAL_TICKET_ONLY'))
+      .catch(() => setPolicy('PHYSICAL_TICKET_ONLY'));
+  }, []);
 
   useEffect(() => {
     fetch('/api/auth/me', { cache: 'no-store' })
@@ -148,7 +157,15 @@ export default function GateAdmissionPage() {
         {staffNote && <p role="alert" className="banner banner--err">{staffNote} <Link href="/gate/login">/gate/login</Link></p>}
       </div>
 
-      {result ? (
+      {policy === 'PHYSICAL_TICKET_ONLY' ? (
+        <section className="card stack" role="status" aria-labelledby="entry-policy-title">
+          <h2 id="entry-policy-title">Entry by physical ticket only</h2>
+          <p>For this festival, customers enter the auditorium with the <strong>physical ticket</strong> collected at the ticket handover desk.
+            Customer QR codes are <strong>not accepted at the door</strong>, and this scanner is switched off.</p>
+          <p>Anyone who arrives with only a QR code should go to the ticket handover desk first.</p>
+          <p><Link href="/gate" className="btn btn--primary">Go to physical ticket handover</Link></p>
+        </section>
+      ) : result ? (
         <section className={`gate-result gate-result--${result.outcome}`} role="status">
           <span style={{ fontSize: '3.5rem', lineHeight: 1 }} aria-hidden="true">
             {result.outcome === 'ADMITTED' ? '✅' : result.outcome === 'DENIED' ? '🚫' : '⚠️'}
