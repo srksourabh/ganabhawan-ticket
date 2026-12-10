@@ -140,7 +140,9 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
       showOverview(body.overview);
       setNotice({ tone: 'err',
         title: body.conflict === 'CONCURRENT' ? 'Collection Conflict: Already Handed Over' : body.code === 'ALREADY_HANDED_OVER' ? 'Already Handed Over' : 'Not Handed Over',
-        text: `${body.message ?? body.error} Nothing was recorded. The list below has been refreshed.` });
+        // Server messages already say that nothing was recorded; add it only when one does not.
+        text: /Nothing was/.test(body.message ?? body.error ?? '') ? (body.message ?? body.error ?? '')
+          : `${body.message ?? body.error} Nothing was recorded. The list below has been refreshed.` });
       return;
     }
     setPhase('overview');
