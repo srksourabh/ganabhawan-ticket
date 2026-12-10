@@ -170,8 +170,8 @@ for (const p of [p1, p2, p3]) await query('INSERT INTO product_coverage(product_
 const password = () => randomBytes(12).toString('base64url');
 const staffAccounts = [
   { contact: 'rehearsal.admin@example.test', name: 'Rehearsal Admin', role: 'owner' as const, password: password() },
-  { contact: 'rehearsal.scanner1@example.test', name: 'Rehearsal Scanner One', role: 'scanner' as const, password: password() },
-  { contact: 'rehearsal.scanner2@example.test', name: 'Rehearsal Scanner Two', role: 'scanner' as const, password: password() },
+  // Five scanner accounts, one per device, for testing several desks at the same time (doc 14, step 9).
+  ...['One', 'Two', 'Three', 'Four', 'Five'].map((n, i) => ({ contact: `rehearsal.scanner${i + 1}@example.test`, name: `Rehearsal Scanner ${n}`, role: 'scanner' as const, password: password() })),
 ];
 for (const s of staffAccounts) await staff.upsertStaff({ contact: s.contact, role: s.role, name: s.name, password: s.password });
 const owner = (await query<User>("SELECT id,contact,name,role FROM users WHERE contact='rehearsal.admin@example.test'"))[0];
@@ -215,44 +215,44 @@ const fixtures: Fixture[] = [];
 const add = (f: Omit<Fixture, 'qrToken' | 'qrTicketId'>) => { fixtures.push(f); return f; };
 
 const A = await customer('Aditi Rehearsal', 'customer-a@example.test');
-add({ key: 'A', file: 'customer-a-single-daily.png', name: A.name, email: A.contact, scenario: 'One daily ticket (Play One, Front Block)', expect: 'Handover: collect 1. Door: admit once (Play One, in its entry window).', qrFrom: 'ticket-page',
+add({ key: 'A', file: 'customer-a-single-daily.png', name: A.name, email: A.contact, scenario: 'One daily ticket (Play One, Front Block)', expect: 'Handover: collect 1. Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page',
   bookings: [await buy(A, p1.zones.Premier.productId, 1)] });
 
 const B = await customer('Bikram Rehearsal', 'customer-b@example.test');
-add({ key: 'B', file: 'customer-b-five-daily.png', name: B.name, email: B.contact, scenario: 'Five daily tickets across three programmes (2 Front Block Play One, 2 Second Block Play Two, 1 First Floor Play Three)', expect: 'Handover: one scan shows all 5; collect all or some. Door: only Play One tickets admit today.', qrFrom: 'ticket-page',
+add({ key: 'B', file: 'customer-b-five-daily.png', name: B.name, email: B.contact, scenario: 'Five daily tickets across three programmes (2 Front Block Play One, 2 Second Block Play Two, 1 First Floor Play Three)', expect: 'Handover: one scan shows all 5; collect all or some. Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page',
   bookings: [await buy(B, p1.zones.Premier.productId, 2), await buy(B, p2.zones.Superior.productId, 2), await buy(B, p3.zones.Balcony.productId, 1)] });
 
 const C = await customer('Chandana Rehearsal', 'customer-c@example.test');
-add({ key: 'C', file: 'customer-c-three-same-programme.png', name: C.name, email: C.contact, scenario: 'Three tickets for the same programme (Play One, Second Block)', expect: 'Handover: 3 tickets in one booking. Door: each ticket admits once.', qrFrom: 'ticket-page',
+add({ key: 'C', file: 'customer-c-three-same-programme.png', name: C.name, email: C.contact, scenario: 'Three tickets for the same programme (Play One, Second Block)', expect: 'Handover: 3 tickets in one booking. Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page',
   bookings: [await buy(C, p1.zones.Superior.productId, 3)] });
 
 const D = await customer('Debashis Rehearsal', 'customer-d@example.test');
-add({ key: 'D', file: 'customer-d-all-together-pass.png', name: D.name, email: D.contact, scenario: 'One All Together pass (Front Block, all three programmes)', expect: 'Handover: the pass is one unit, collected once. Door: admits once per programme.', qrFrom: 'ticket-page',
+add({ key: 'D', file: 'customer-d-all-together-pass.png', name: D.name, email: D.contact, scenario: 'One All Together pass (Front Block, all three programmes)', expect: 'Handover: the pass is one unit, collected once. Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page',
   bookings: [await buy(D, allTogether, 1)] });
 
 const E = await customer('Esha Rehearsal', 'customer-e@example.test');
-add({ key: 'E', file: 'customer-e-daily-plus-pass.png', name: E.name, email: E.contact, scenario: 'Two daily tickets (Play Two, First Floor) plus one All Together pass', expect: 'Handover: one scan shows the 2 tickets and the pass (3 to collect). Door: this card is a Play Two ticket, so it is denied at Play One (no entitlement for this show); the pass has its own QR.', qrFrom: 'ticket-page',
+add({ key: 'E', file: 'customer-e-daily-plus-pass.png', name: E.name, email: E.contact, scenario: 'Two daily tickets (Play Two, First Floor) plus one All Together pass', expect: 'Handover: one scan shows the 2 tickets and the pass (3 to collect). Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page',
   bookings: [await buy(E, p2.zones.Balcony.productId, 2), await buy(E, allTogether, 1)] });
 
 const F = await customer('Farhan Rehearsal', 'customer-f@example.test');
 const fBought = await buy(F, p1.zones.Balcony.productId, 1);
-add({ key: 'F', file: 'customer-f-cancelled.png', name: F.name, email: F.contact, scenario: 'Booking cancelled after purchase (QR kept from the original ticket)', expect: 'Handover: refused (QR no longer valid: cancellation revoked it). Door: denied (credential not active).', qrFrom: 'ticket-page', bookings: [fBought] });
+add({ key: 'F', file: 'customer-f-cancelled.png', name: F.name, email: F.contact, scenario: 'Booking cancelled after purchase (QR kept from the original ticket)', expect: 'Handover: refused (QR no longer valid: cancellation revoked it). Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page', bookings: [fBought] });
 
 const G = await customer('Gargi Rehearsal', 'customer-g@example.test');
 const gBought = await buy(G, p1.zones.Superior.productId, 1);
-add({ key: 'G', file: 'customer-g-refunded.png', name: G.name, email: G.contact, scenario: 'Booking refunded after purchase', expect: 'Handover: refused (refunded). Door: denied.', qrFrom: 'ticket-page', bookings: [gBought] });
+add({ key: 'G', file: 'customer-g-refunded.png', name: G.name, email: G.contact, scenario: 'Booking refunded after purchase', expect: 'Handover: refused (refunded). Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page', bookings: [gBought] });
 
 const H = await customer('Hiran Rehearsal', 'customer-h@example.test');
-add({ key: 'H', file: 'customer-h-development-payment.png', name: H.name, email: H.contact, scenario: 'Paid with the development (local) payment adapter — not a real payment', expect: 'Handover: refused (development payment). Door: denied (payment not verified).', qrFrom: 'ticket-page',
+add({ key: 'H', file: 'customer-h-development-payment.png', name: H.name, email: H.contact, scenario: 'Paid with the development (local) payment adapter — not a real payment', expect: 'Handover: refused (development payment). Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page',
   bookings: [await buyWithDevelopmentPayment(H, p1.zones.Premier.productId)] });
 
 const I = await customer('Indira Rehearsal', 'customer-i@example.test');
 const iBought = await buy(I, p1.zones.Premier.productId, 1);
-add({ key: 'I', file: 'customer-i-unverified-payment.png', name: I.name, email: I.contact, scenario: 'Payment recorded without a verified payment mode (like the 3 historical bookings)', expect: 'Handover: refused (payment mode unknown). Door: denied (payment not verified).', qrFrom: 'ticket-page', bookings: [iBought] });
+add({ key: 'I', file: 'customer-i-unverified-payment.png', name: I.name, email: I.contact, scenario: 'Payment recorded without a verified payment mode (like the 3 historical bookings)', expect: 'Handover: refused (payment mode unknown). Door QR: refused (entry by physical ticket only).', qrFrom: 'ticket-page', bookings: [iBought] });
 
 const J = await customer('Joydeep Rehearsal', 'customer-j@example.test');
 const jBought = await buy(J, p1.zones.Balcony.productId, 2);
-add({ key: 'J', file: 'customer-j-historical-format.png', name: J.name, email: J.contact, scenario: 'Historical-format ticket: bought 60 days ago, QR taken from the confirmation-email image link (/api/ticket-qr/…)', expect: 'Handover: collect 2 (one scan shows both). Door: admits.', qrFrom: 'email-link', bookings: [jBought] });
+add({ key: 'J', file: 'customer-j-historical-format.png', name: J.name, email: J.contact, scenario: 'Historical-format ticket: bought 60 days ago, QR taken from the confirmation-email image link (/api/ticket-qr/…)', expect: 'Handover: collect 2 (one scan shows both). Door QR: refused (entry by physical ticket only).', qrFrom: 'email-link', bookings: [jBought] });
 
 // Post-purchase states, applied with the same statements the app uses (synthetic rows only).
 await transaction(async (c) => {
@@ -358,7 +358,8 @@ const reference = [
   '# Rehearsal reference sheet (generated — do not commit)',
   '',
   `Generated ${new Date().toISOString()} for database \`${target.database}\` on ${target.host}. ${LABEL}.`,
-  `Play One starts ${p1.startsAt.toISOString()} (door entry opens 60 min before, closes 15 min after). Play Two ${p2.startsAt.toISOString().slice(0, 10)}, Play Three ${p3.startsAt.toISOString().slice(0, 10)}.`,
+  `Play One starts ${p1.startsAt.toISOString()}. Play Two ${p2.startsAt.toISOString().slice(0, 10)}, Play Three ${p3.startsAt.toISOString().slice(0, 10)}.`,
+  'Entry policy: physical ticket only (ENTRY_POLICY unset). Customer QR codes are for the handover desk; the door scanner refuses them by design.',
   'Zones: Premier = Front Block, Superior = Second Block, Balcony = First Floor.',
   '',
   '| Customer | Name | Email | Booking reference(s) | Tickets | Scenario | Shared rule says | Expected | QR file | QR decodes |',
@@ -367,6 +368,9 @@ const reference = [
   '',
   'Staff sign-in addresses (passwords: `.local/staff-credentials.txt`, printed once by the generator):',
   ...staffAccounts.map((s) => `- ${s.role}: ${s.contact}`),
+  '',
+  'Several desks at once (one scanner account per phone): Scanner One → A, Two → B, Three → C (by email), Four → D (pass), Five → E (hand over 2 of 3).',
+  'Same customer at two desks: Scanner One and Two both scan B, select overlapping tickets and confirm together — one succeeds, the other sees a collection conflict.',
   '',
 ].join('\n');
 writeFileSync(join(OUT, 'rehearsal-reference.md'), reference);

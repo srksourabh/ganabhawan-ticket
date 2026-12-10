@@ -16,8 +16,9 @@
  *   live-paid = valid) but every value from .env.local that could reach a real service is
  *   overridden: the rehearsal database only, a synthetic live key id WITHOUT secrets (so online
  *   sales and payments are refused: nothing can be bought or charged), no email/SMS keys,
- *   placeholder Clerk keys naming no real instance. Staff sign-in, the handover desk, the door
- *   scanner, the admin dashboard and the logs work; customer purchase pages do not.
+ *   placeholder Clerk keys naming no real instance. Staff sign-in, the handover desk, the admin
+ *   dashboard and the logs work; the door page shows the physical-ticket-only notice (its API
+ *   refuses QR entry, as in production); customer purchase pages do not.
  * - Staff must sign in (scanner/admin accounts printed by the generator). Stop with Ctrl+C.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -94,6 +95,8 @@ const env: Record<string, string | undefined> = {
   CREDENTIAL_KEY: process.env.REHEARSAL_CREDENTIAL_KEY ?? 'rehearsal-credential-key-0123456789abcdef',
   CRON_SECRET: 'rehearsal-cron-secret-0123',
   ALLOW_PUBLIC_SALES: 'true',
+  // The festival's entry policy, exactly as production runs by default: physical tickets only.
+  ENTRY_POLICY: '',
   HTTPSMS_API_KEY: '', HTTPSMS_FROM: '', RESEND_API_KEY: '', EMAIL_FROM: 'tickets@example.test', TICKET_COPY_EMAIL: 'off', SMS_PROVIDER: '',
   COMPOSIO_API_KEY: '', COMPOSIO_CONNECTED_ACCOUNT_ID: '', COMPOSIO_TEST_USER_ID: '', COMPOSIO_USER_ID: '',
   ADMIN_EMAIL: '', ADMIN_NAME: '', ADMIN_PASSWORD: '', ADMIN_USERNAME: '',

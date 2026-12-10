@@ -23,18 +23,26 @@ for the rehearsal database, and `.local/` holds passwords.
 
 ## Customers
 
-| | Scenario | Expected at the handover desk | Expected at the door (Play One) |
-|---|---|---|---|
-| A | One daily ticket | Collect 1 | Admitted once |
-| B | Five daily tickets across three programmes | One scan shows all 5; collect some or all | Admitted (Play One ticket) |
-| C | Three tickets, same programme | Collect 3 | Admitted |
-| D | One All Together pass | The pass is one unit, collected once | Admitted |
-| E | Two daily tickets + one All Together pass | One scan shows 3 items | Denied: this card is a Play Two ticket |
-| F | Booking cancelled | Refused: QR no longer valid | Denied |
-| G | Booking refunded | Refused: refunded | Denied |
-| H | Development (local) payment | Refused: no real payment | Denied: payment not verified |
-| I | Payment without a verified mode | Refused: needs verification | Denied: payment not verified |
-| J | Historical-format ticket (60 days old, QR from the email image link) | Collect 2 | Admitted |
+| | Scenario | Expected at the handover desk |
+|---|---|---|
+| A | One daily ticket | Collect 1 |
+| B | Five daily tickets across three programmes | One scan shows all 5; collect some (partial), scan again, collect the rest |
+| C | Three tickets, same programme | Collect 3 |
+| D | One All Together pass | The pass is one unit, collected once |
+| E | Two daily tickets + one All Together pass | One scan shows 3 items |
+| F | Booking cancelled | Refused: QR no longer valid |
+| G | Booking refunded | Refused: refunded |
+| H | Development (local) payment | Refused: no real payment |
+| I | Payment without a verified mode | Refused: needs verification |
+| J | Historical-format ticket (60 days old, QR from the email image link) | Collect 2 |
+
+**At the door** every card is refused: entry is by **physical ticket only** (doc 21). The rehearsal
+server runs with the production default (`ENTRY_POLICY` unset), so `/gate/admission` shows the
+notice and its API refuses QR codes. That refusal is what to check there.
+
+**Several desks at once:** the kit creates one admin and **five scanner accounts**
+(`rehearsal.scanner1@…` to `rehearsal.scanner5@…`), one per phone or browser. The reference sheet
+suggests who serves whom, and how to make two desks collide on the same customer.
 
 Eligible customers (A–E, J) have **synthetic live-mode payments**. They were made through the
 app's real purchase code with an in-process stand-in for Razorpay, so no real order or charge
@@ -42,8 +50,8 @@ exists. All names are fictional and every email address ends in `@example.test`,
 ever reach a real person (and the generator sends none).
 
 Zones are shown as **Front Block**, **Second Block** and **First Floor**. Play One starts about
-45 minutes after you generate the kit, so the door scanner accepts it right away (entry opens 60
-minutes before a programme and closes 15 minutes after it starts). Generate again on the day.
+45 minutes after you generate the kit. Handover stays possible until a programme ends, so
+generate again on the day if the kit is older than a few hours.
 
 ## Commands
 
