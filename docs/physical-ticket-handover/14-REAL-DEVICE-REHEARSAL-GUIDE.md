@@ -11,8 +11,9 @@ second screen); the sign-in details the organiser gives you; about 45 minutes.
 **What the organiser does first** (technical, see `rehearsal/README.md`):
 `npm run rehearsal:reset`, then `npx tsx scripts/rehearsal/serve.ts`. The server prints the exact
 address, e.g. `https://192.168.1.20:3443/gate/login`. Print `rehearsal/rehearsal-tickets.pdf`.
-The organiser hands each tester a **scanner** sign-in (email + password from
-`rehearsal/.local/staff-credentials.txt`); the organiser keeps the **admin** sign-in.
+The organiser hands each tester **their own scanner** sign-in (five exist:
+`rehearsal.scanner1@example.test` … `scanner5`, passwords in `rehearsal/.local/staff-credentials.txt`);
+the organiser keeps the **admin** sign-in. One account per phone, so the logs show who did what.
 Passwords change every time the kit is regenerated. Never write them on the printed cards.
 
 Write down the result of each step (✅ / ❌ + a short note + phone model). A photo of the phone
@@ -68,22 +69,29 @@ use the **Camera** list under the picture (it marks the rear camera “(rear)”
 
 ### Step 7 — Customer A (one ticket)
 
-Scan card **A**. ✅ Expected: the customer’s name, **1 ticket available to collect** (Front Block,
-Rehearsal Play One). Confirm handover. ✅ A receipt number appears. Scan card A again:
-✅ “already handed over” with the earlier receipt — nothing can be collected twice.
+Scan card **A**. ✅ Expected: the customer’s name, **QR Successfully Scanned** and **Physical Tickets
+Not Yet Handed Over** (1 ticket, Front Block, Rehearsal Play One). **Do not confirm yet.** A second
+tester scans card A on another phone: ✅ **QR Previously Scanned** (who/when) and still **Not Yet Handed
+Over** — scanning alone hands nothing over. Now confirm on one phone. ✅ A `PH-…` reference and **All
+Physical Tickets Handed Over**. Scan card A again: ✅ **Already Handed Over — All Physical Tickets Have
+Already Been Collected**, button greyed out.
 
 ### Step 8 — Customers B, C, D, E, J (several items from one QR)
 
 | Card | ✅ Expected after one scan |
 |---|---|
-| B | 5 tickets across three programmes. Hand over **only 2**, confirm; scan again → 3 remaining |
+| B | 5 tickets across three programmes. Hand over **only 2**, confirm → **Partially Handed Over**; scan again → handed-over tickets show a filled ✓ “Already Handed Over”, 3 remaining. Tap one: it shows an outlined ✓ “Selected for Handover” (different from handed over) |
 | C | 3 tickets for the same programme |
 | D | 1 **All Together** pass, shown as **one** item |
 | E | 2 daily tickets **and** 1 All Together pass (3 items) |
 | J | 2 tickets (an older-style ticket bought 60 days ago) |
 
-Also try: two testers scan **the same customer** at the same time and both press confirm →
-✅ only one succeeds; the other sees it was already handed over.
+**Several desks at once** (as many phones as you have, each signed in as a different scanner):
+- Two testers scan **the same customer** (card C), both **Select All**, and press confirm at the same
+  moment → ✅ exactly one sees “Handed Over Successfully”; the other sees **Collection Conflict: Already
+  Handed Over** and “Nothing was handed over”. The dashboard shows one handover and one conflict.
+- Meanwhile other testers serve **different customers** (E, J, D) → ✅ all succeed; nobody waits.
+- Each tester opens **Handover Dashboard** → ✅ everyone’s activity appears (within 30 seconds).
 
 ### Step 9 — Customers F, G, H, I (must be refused)
 
@@ -96,13 +104,12 @@ Also try: two testers scan **the same customer** at the same time and both press
 
 Nothing from F–I may ever be collectable. ❌ Report immediately if any can be handed over.
 
-### Step 10 — Door scanner (programme entry)
+### Step 10 — The door: physical ticket only
 
-Open `…/gate/admission`. Choose **Rehearsal Play One**. Use the camera (or paste the code).
-✅ A, B, C, D, J: **ADMITTED** the first time, **DENIED** the second time.
-✅ E’s card is a Play Two ticket: **DENIED** at Play One. F–I: never admitted.
-(Play One accepts entry from 60 minutes before its start until 15 minutes after; if every card
-says “outside the allowed time window”, ask the organiser to regenerate the kit.)
+Open `…/gate/admission`. ✅ Expected: **Entry by physical ticket only** and a button back to the
+handover desk; there is no way to scan or paste a QR. Customers enter with their printed ticket.
+Also check the bottom of the handover screen: ✅ “Entry to the auditorium is by physical ticket only…”.
+Switching the scanner OFF (step 12) must **not** make door QR entry available.
 
 ### Step 11 — Difficult conditions
 

@@ -24,6 +24,10 @@ Run the post-checks in 03: `handover_enabled = false`, booking switches `true`, 
 
 ## 3. Deploy
 
+No new migration for the final workflow: the new statuses are stored in the existing `detail` column of
+`scan_handover_events` (migration 0014). No new environment variable is required; `ENTRY_POLICY` must stay
+**unset** (physical-ticket-only entry).
+
 Merge via the normal PR flow; CI deploys the Worker after main CI passes. The code also runs safely if step 2 has not happened yet (scanner off, sales open).
 
 ## 4. Smoke test (production, no customer impact)
@@ -31,15 +35,16 @@ Merge via the normal PR flow; CI deploys the Worker after main CI passes. The co
 1. `/` and `/catalogue` load; programmes on sale as before.
 2. `/admin` → **Booking Sales Management** shows all switches open; **Scanner Management** shows Disabled; **Scan & Handover Logs** empty.
 3. `/gate/login` with a scanner account → "Physical ticket collection is currently closed…"; Handover Dashboard opens.
-4. `/gate/admission` still works for programme admission (no change in behaviour except cancelled/refunded bookings are refused and request ids are bound).
+4. `/gate/admission` shows **Entry by physical ticket only**, and a QR admission attempt is refused (423 `DIGITAL_ADMISSION_DISABLED`). This is the default: **leave `ENTRY_POLICY` unset** in production (doc 21). Do not set it to `digital-qr` unless management decides to return to QR entry.
 5. Do **not** enable the scanner in production until the rehearsal (step 5).
 
 ## 5. Rehearsal before opening the collection desk
 
 1. Enable **Physical Ticket Scanning** with a reason ("rehearsal").
 2. On the actual collection phone(s): sign in, scan a genuine ticket belonging to staff/owner (live payment), check the overview, hand over one ticket, check the success screen and the dashboard on a second device.
-3. Scan the same QR again → "Already Scanned"; try the same ticket on the second device → blocked.
-4. Disable the scanner if the desk is not opening yet.
+3. Scan the same QR again → "QR Previously Scanned" (remaining tickets still collectable); try the same ticket on the second device → "Collection Conflict", nothing recorded.
+4. Hand over the rest → "All Physical Tickets Handed Over"; scan again → "Already Handed Over", button disabled.
+5. Disable the scanner if the desk is not opening yet.
 
 ## 6. Closing online booking (when decided)
 

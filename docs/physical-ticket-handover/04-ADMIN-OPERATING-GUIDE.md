@@ -44,7 +44,23 @@ Closing asks for confirmation. Every change is logged (SALES_OPENED / SALES_CLOS
 | Closed | Enabled | Final days: sell at the hall only, hand over online purchases |
 | Closed | Disabled | Everything paused |
 
+## Entry policy (physical ticket only)
+
+Entry is by physical ticket only. This is a server setting (`ENTRY_POLICY`), not an admin switch: there is
+no button for it, and no scanner or admin account can change it from the app. `/gate/admission` shows a
+notice and every QR admission request is refused (HTTP 423 `DIGITAL_ADMISSION_DISABLED`). Turning the
+handover scanner off does **not** turn door QR admission on. See doc 21 for the (deliberately
+ops-only) way back.
+
 ## Scan & Handover Logs
+
+The admin log and the scanners' Handover Dashboard read the **same** records. Each row has an **Event**
+outcome (QR scanned first time / scanned again / ticket already handed over, invalid QR, email lookup,
+handover partial with N remaining / complete, concurrent conflict, already handed over attempt,
+ineligible attempt, interrupted) and a **Collection status** ("X of Y handed over · Z remaining").
+Summary cards add *QR scanned again (not collected)*, *Scans of already handed-over tickets*,
+*Partial handovers*, *Complete handovers* and *Concurrent conflicts*. The CSV gains the columns
+Outcome, Collection status, Eligible tickets, Handed over, Remaining (appended; earlier columns unchanged).
 
 - **Log**: every scanner event, one summary row per handover (expand for each ticket), filters by date (IST), event type, staff, customer, booking/ticket reference, programme, method.
 - **Collection report**: totals, per programme, per staff, and **customers with tickets still to collect**.

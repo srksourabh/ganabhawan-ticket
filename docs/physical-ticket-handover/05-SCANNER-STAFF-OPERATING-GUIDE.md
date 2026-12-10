@@ -13,13 +13,24 @@ If it says "Physical ticket collection is currently closed. Please contact the a
 1. **Scan & Handover** tab → **Scan Ticket QR Code**. Allow the camera. The rear camera is used; choose another under **Camera** if needed (remembered on this device).
 2. Hold the customer's QR code (any one of their tickets) inside the frame. Reading stops automatically after one code.
 3. Check the customer's **name and email** on screen.
-4. The tickets are grouped by programme; season passes are listed separately.
-   - Green-bordered tickets are ready. Tap to select — a green ✓ appears. **Select All** / **Clear Selection** are available.
-   - Grey ✓ = already handed over (with time and staff name).
-   - Red ✕ = not eligible (reason shown). Do not hand these over.
+   Two coloured panels tell you where the customer stands (doc 19 has pictures):
+   - **QR Successfully Scanned** (first time) or **QR Previously Scanned** (with how many times,
+     when and by whom). *Scanning never hands anything over*: a previously scanned customer can
+     still collect every ticket that is not yet handed over.
+   - **Physical Tickets Not Yet Handed Over**, **Physical Tickets Partially Handed Over**
+     (Total · Handed over · Remaining) or **Already Handed Over — All Physical Tickets Have Already
+     Been Collected** (the **Handover Physically** button is greyed out; hand over nothing).
+4. The tickets are grouped by programme; season passes are listed separately. Each ticket shows one status:
+   - **Not Yet Handed Over** — empty box. Tap to select.
+   - **Selected for Handover** — outlined green square ✓ on white, dashed label. Selected is *not* handed over yet.
+   - **Already Handed Over** — filled round green ✓ on green, with time, staff name and `PH-…` reference. Cannot be selected.
+   - **Ineligible** — red ✕ with the reason. Do not hand these over.
+   **Select All** selects only eligible tickets that are not yet handed over; **Clear Selection** clears it.
 5. Check the summary: "N tickets selected for physical handover." Give the customer exactly those printed tickets.
 6. Press **Handover Physically** → read the dialog: "Confirm that you have physically handed over the selected tickets to the customer." → **Confirm Handover**.
-7. **Physical Tickets Handed Over Successfully** shows the `PH-…` reference. Then **Scan Next Customer**.
+7. **Physical Tickets Handed Over Successfully** shows the `PH-…` reference, whether the customer now has
+   **All Physical Tickets Handed Over** or is **Partially Handed Over**, total eligible / handed over / remaining,
+   and the date and time (IST). Then **Scan Next Customer**.
 
 ## Hand over by customer email
 
@@ -33,8 +44,9 @@ Use when the customer cannot show a QR code.
 
 | Message | What to do |
 |---|---|
-| **Already Scanned** (with who/when) | This customer was looked up before. Remaining tickets are still selectable. |
-| **All Physical Tickets Already Handed Over** | Hand over nothing. Show the customer the time and staff name if asked. |
+| **QR Previously Scanned** (with count, who/when) | This customer was looked up before. Remaining tickets are still selectable. |
+| **Already Handed Over — All Physical Tickets Have Already Been Collected** | Hand over nothing. Show the customer the time and staff name if asked. |
+| **Collection Conflict: Already Handed Over** | Another desk handed over some of the tickets you selected while your screen was open. **Nothing** from your selection was recorded; the list has been refreshed. Re-check the remaining tickets with the customer and select again. |
 | **No tickets eligible for physical collection** | Do not hand over. Refer the customer to the administrator. |
 | **QR code not recognised** | Not a valid ticket. Try email search or refer to the administrator. |
 | **Connection interrupted. Handover status could not be confirmed. Please check the dashboard or retry before handing over additional tickets.** | Press **Retry Handover** (safe: it can never record twice) or check the dashboard. Do not hand over more tickets until the status is confirmed. |
@@ -42,8 +54,11 @@ Use when the customer cannot show a QR code.
 
 ## Handover Dashboard
 
-Shows every handover by every staff member, newest first, refreshed automatically. Tick **My Handovers** to see only yours. Expand a row to see each ticket. Filter by date, customer, booking reference or programme.
+Shows every scan and handover by every staff member, newest first, refreshed automatically every 30 seconds. The **Event** column says what happened (first scan, scanned again, partial or complete handover, conflict, …) and **Collection status** says "X of Y handed over · Z remaining" at that moment. Tick **My Handovers** to see only yours. Expand a row to see each ticket. Filter by date, customer, booking reference or programme.
 
-## Programme admission
+## Entry to the auditorium: physical ticket only
 
-Door scanning for programme entry is separate: **Programme admission (door scanning)** link → `/gate/admission`. Handing over physical tickets never admits anyone to a programme.
+Customers enter with the **printed ticket** you hand over. The customer QR code is **not** accepted at the
+door: `/gate/admission` shows "Entry by physical ticket only" and the server refuses QR admission from
+any device. Send anyone without a physical ticket to the handover desk. Handing over physical tickets
+never admits anyone; scanning a QR never hands anything over. (Doc 21.)
