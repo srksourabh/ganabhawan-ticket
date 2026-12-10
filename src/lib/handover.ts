@@ -505,7 +505,8 @@ async function receiptFor(db: Db, handoverId: string): Promise<HandoverReceipt> 
  *  - the scanner must be enabled (read FOR SHARE: a concurrent "disable" waits for this to finish);
  *  - the request id is an idempotency key bound to this staff member, lookup, ticket set and
  *    verification: a retry returns the original result; the same key with anything else is refused;
- *  - the customer is the one the lookup identified (never taken from the client);
+ *  - the customer is the one the lookup identified (never taken from the client); handovers of the
+ *    same customer take turns (a per-customer transaction lock), different customers run in parallel;
  *  - the selected tickets are locked in id order, re-read and re-checked: each must belong to that
  *    customer, be eligible and not yet handed over; otherwise NOTHING is recorded except a
  *    HANDOVER_DUPLICATE_BLOCKED / HANDOVER_INELIGIBLE log event, and the current state is returned;
@@ -532,6 +533,10 @@ export async function performHandover(staff: User, input: { requestId?: unknown;
     await assertHandoverEnabled(c, 'share');
     const customer = await loadCustomer(c, lookup.customer_id!);
     requireValue(customer, 'Customer record not found.', 404);
+    // Handovers for the SAME customer take turns (two desks serving one family); different
+    // customers never wait for each other. So the collection status each one reports afterwards
+    // (partial / complete, remaining) includes everything committed before it.
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['handover-customer:' + customer!.id]);
     if (verification.kind === 'BOOKING_REFERENCE') {
       const owns = (await c.query('SELECT 1 FROM bookings WHERE upper(reference)=$1 AND user_id=$2', [verification.reference, customer!.id])).rows[0];
       requireValue(owns, 'That booking reference does not belong to this customer.', 409);
