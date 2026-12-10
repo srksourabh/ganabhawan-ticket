@@ -134,6 +134,10 @@ export interface LogRow {
   staffId: string | null; staffName: string | null; staffRole: string | null;
   handoverId: string | null; handoverReference: string | null; reason: string | null; requestId: string | null;
   setting: string | null; targetLabel: string | null; previousValue: boolean | null; newValue: boolean | null;
+  /** What happened, in words, derived on the server from the event and its stored detail. */
+  outcome: string;
+  /** The customer's collection status recorded with the event (null for events without a customer). */
+  collection: { state: string; eligible: number; handedOver: number; remaining: number } | null;
   items: LogItem[];
 }
 
@@ -143,7 +147,51 @@ type EventRow = {
   quantity: number; daily_quantity: number; season_quantity: number; scan_time: Date | null; handover_time: Date | null; created_at: Date;
   staff_id: string | null; staff_name: string | null; staff_role: string | null; handover_id: string | null; handover_reference: string | null;
   reason: string | null; request_id: string | null; setting: string | null; target_label: string | null; previous_value: boolean | null; new_value: boolean | null;
+  detail: Record<string, unknown> | null;
 };
+
+const COLLECTION_LABEL: Record<string, string> = {
+  NONE_COLLECTED: 'Not yet handed over', PARTIAL: 'Partially handed over', ALL_COLLECTED: 'All handed over', NOTHING_ELIGIBLE: 'Nothing eligible',
+};
+
+/** The customer's collection status stored with an event, if it has one. */
+export function eventCollection(detail: Record<string, unknown> | null): LogRow['collection'] {
+  const d = detail ?? {};
+  if (typeof d.collection !== 'string') return null;
+  return { state: d.collection, eligible: Number(d.eligible ?? 0), handedOver: Number(d.handedOver ?? 0), remaining: Number(d.remaining ?? 0) };
+}
+
+/**
+ * One label per event for staff and administrators. Repeat scans, partial and complete handovers,
+ * already-collected attempts and concurrent conflicts are told apart from the stored detail.
+ * Events recorded before these details existed fall back to the plain label.
+ */
+export function eventOutcome(type: string, detail: Record<string, unknown> | null): string {
+  const d = detail ?? {};
+  switch (type) {
+    case 'QR_SCAN_SUCCESS': return d.qrScan === 'REPEAT' ? 'QR scanned again (previously scanned)' : d.qrScan === 'FIRST' ? 'QR scanned (first time)' : 'QR scanned';
+    case 'QR_SCAN_DUPLICATE': return 'QR scanned: this ticket was already handed over';
+    case 'QR_SCAN_INVALID': return 'Invalid or cancelled QR';
+    case 'EMAIL_LOOKUP_SUCCESS': return 'Email lookup';
+    case 'EMAIL_LOOKUP_NO_RESULT': return 'Email lookup: no tickets found';
+    case 'EMAIL_LOOKUP_AMBIGUOUS': return 'Email lookup: several customers, reference needed';
+    case 'HANDOVER_SUCCESS':
+      if (d.collection === 'ALL_COLLECTED') return 'Handover: complete (all tickets collected)';
+      if (d.collection === 'PARTIAL') return `Handover: partial (${Number(d.remaining ?? 0)} remaining)`;
+      return 'Handed over';
+    case 'HANDOVER_DUPLICATE_BLOCKED': return d.conflict === 'CONCURRENT' ? 'Concurrent handover conflict (blocked)' : 'Already handed over (attempt blocked)';
+    case 'HANDOVER_INELIGIBLE': return 'Ineligible ticket attempt (blocked)';
+    case 'HANDOVER_FAILED': return 'Handover interrupted or failed';
+    case 'SCANNER_ENABLED': return 'Scanner enabled';
+    case 'SCANNER_DISABLED': return 'Scanner disabled';
+    case 'SALES_OPENED': return 'Sales opened';
+    case 'SALES_CLOSED': return 'Sales closed';
+    default: return type;
+  }
+}
+
+export const collectionLabel = (c: LogRow['collection']) =>
+  c ? `${COLLECTION_LABEL[c.state] ?? c.state}: ${c.handedOver} of ${c.eligible} handed over, ${c.remaining} remaining` : '';
 
 const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
 
@@ -172,6 +220,7 @@ function toRow(r: EventRow, items: LogItem[]): LogRow {
     scanTime: iso(r.scan_time), handoverTime: iso(r.handover_time), createdAt: iso(r.created_at)!,
     staffId: r.staff_id, staffName: r.staff_name, staffRole: r.staff_role, handoverId: r.handover_id, handoverReference: r.handover_reference,
     reason: r.reason, requestId: r.request_id, setting: r.setting, targetLabel: r.target_label, previousValue: r.previous_value, newValue: r.new_value,
+    outcome: eventOutcome(r.event_type, r.detail), collection: eventCollection(r.detail),
     items,
   };
 }
@@ -180,7 +229,7 @@ function selectSql(where: ReturnType<typeof whereFor>) {
   return `SELECT e.id, e.seq, e.event_type, e.status, e.method, e.customer_id, e.customer_name, e.customer_email, e.booking_references, e.ticket_references,
       e.ticket_types, e.programme_names, e.season_names, e.zones, e.quantity, e.daily_quantity, e.season_quantity,
       ${where.scanTime} scan_time, ${where.handoverTime} handover_time, e.created_at, e.staff_id, e.staff_name, e.staff_role,
-      e.handover_id, e.handover_reference, e.reason, e.request_id, e.setting, e.target_label, e.previous_value, e.new_value
+      e.handover_id, e.handover_reference, e.reason, e.request_id, e.setting, e.target_label, e.previous_value, e.new_value, e.detail
     FROM scan_handover_events e ${where.sql}`;
 }
 
@@ -212,7 +261,11 @@ export async function handoverSummary(viewerId?: string, mine = false) {
        count(*) FILTER (WHERE event_type='HANDOVER_DUPLICATE_BLOCKED')::int duplicates_blocked,
        count(*) FILTER (WHERE event_type='QR_SCAN_INVALID')::int failed_scans,
        count(*) FILTER (WHERE event_type IN ('EMAIL_LOOKUP_NO_RESULT','EMAIL_LOOKUP_AMBIGUOUS'))::int failed_lookups,
-       count(*) FILTER (WHERE event_type IN ('HANDOVER_FAILED','HANDOVER_INELIGIBLE'))::int failed_handovers
+       count(*) FILTER (WHERE event_type IN ('HANDOVER_FAILED','HANDOVER_INELIGIBLE'))::int failed_handovers,
+       count(*) FILTER (WHERE event_type='QR_SCAN_SUCCESS' AND detail->>'qrScan'='REPEAT')::int repeat_lookups,
+       count(*) FILTER (WHERE event_type='HANDOVER_SUCCESS' AND detail->>'collection'='PARTIAL')::int partial_handovers,
+       count(*) FILTER (WHERE event_type='HANDOVER_SUCCESS' AND detail->>'collection'='ALL_COLLECTED')::int complete_handovers,
+       count(*) FILTER (WHERE event_type='HANDOVER_DUPLICATE_BLOCKED' AND detail->>'conflict'='CONCURRENT')::int concurrent_conflicts
      FROM scan_handover_events WHERE ($1::uuid IS NULL OR staff_id=$1)`, [staffFilter]))[0];
   const ho = (await query<Record<string, number>>(
     `SELECT count(DISTINCT h.id)::int transactions,
@@ -224,6 +277,8 @@ export async function handoverSummary(viewerId?: string, mine = false) {
     qrScans: Number(ev.qr_scans), successfulLookups: Number(ev.successful_lookups), emailLookups: Number(ev.email_lookups),
     repeatScans: Number(ev.repeat_scans), duplicatesBlocked: Number(ev.duplicates_blocked), failedScans: Number(ev.failed_scans),
     failedLookups: Number(ev.failed_lookups), failedHandovers: Number(ev.failed_handovers),
+    repeatLookups: Number(ev.repeat_lookups), partialHandovers: Number(ev.partial_handovers), completeHandovers: Number(ev.complete_handovers),
+    concurrentConflicts: Number(ev.concurrent_conflicts),
     handoverTransactions: Number(ho.transactions), dailyHandedOver: Number(ho.daily), seasonHandedOver: Number(ho.season), ticketsHandedOver: Number(ho.tickets),
     // Festival-wide (not per staff): what is still to be collected.
     ticketsRemaining: units.filter((u) => u.status === 'AVAILABLE').length,
@@ -331,7 +386,8 @@ export const istText = (v: string | null) =>
 
 const EVENT_COLUMNS = ['Event ID', 'Event type', 'Status', 'Customer name', 'Email', 'Booking reference', 'Ticket references', 'Ticket type', 'Programme / Season',
   'Zone', 'Quantity', 'Daily', 'Season', 'Scan method', 'Scan time (IST)', 'Handover time (IST)', 'Event time (IST)', 'Status detail',
-  'Scanner name', 'Scanner ID', 'Handover reference', 'Remarks', 'Request ID'];
+  'Scanner name', 'Scanner ID', 'Handover reference', 'Remarks', 'Request ID',
+  'Outcome', 'Collection status', 'Eligible tickets', 'Handed over', 'Remaining'];
 const ITEM_COLUMNS = ['Handover reference', 'Handover time (IST)', 'Customer name', 'Email', 'Booking reference', 'Ticket reference', 'Ticket type',
   'Programme / Season', 'Programme start (IST)', 'Zone', 'Scan method', 'Scanner name', 'Scanner ID', 'Event ID'];
 
@@ -364,9 +420,14 @@ export async function exportCsv(filters: LogFilters, level: 'events' | 'items', 
     lines.push([r.id, r.event_type, r.status, r.customer_name, r.customer_email, (r.booking_references ?? []).join('; '), (r.ticket_references ?? []).join('; '),
       (r.ticket_types ?? []).map((t) => (t === 'SEASON' ? 'All Together' : 'Daily')).join('; '), product, zones(r.zones ?? []), r.quantity, r.daily_quantity, r.season_quantity,
       r.method, istText(iso(r.scan_time)), istText(iso(r.handover_time)), istText(iso(r.created_at)), r.status, r.staff_name, r.staff_id, r.handover_reference, r.reason, r.request_id,
+      eventOutcome(r.event_type, r.detail), ...csvCollection(eventCollection(r.detail)),
     ].map(csvCell).join(','));
   }
   return generated + lines.join('\n') + '\n';
+}
+
+function csvCollection(c: LogRow['collection']) {
+  return c ? [COLLECTION_LABEL[c.state] ?? c.state, c.eligible, c.handedOver, c.remaining] : ['', '', '', ''];
 }
 
 function describeFilters(f: LogFilters) {

@@ -15,6 +15,7 @@ const COLUMNS: { key: string; label: string; sort?: string }[] = [
   { key: 'email', label: 'Email', sort: 'email' }, { key: 'booking', label: 'Booking ref.' }, { key: 'kind', label: 'Ticket type' },
   { key: 'product', label: 'Programme / Season' }, { key: 'zone', label: 'Zone' }, { key: 'quantity', label: 'Qty', sort: 'quantity' },
   { key: 'method', label: 'Method' }, { key: 'scan', label: 'Scan time' }, { key: 'handover', label: 'Handover time' },
+  { key: 'collection', label: 'Collection status' },
   { key: 'staff', label: 'Scanner', sort: 'staff' }, { key: 'status', label: 'Status', sort: 'status' }, { key: 'ref', label: 'Handover ref.', sort: 'reference' },
 ];
 
@@ -88,8 +89,10 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
     ['Total QR scans', summary.qrScans], ['Successful lookups', summary.successfulLookups], ['Email lookups', summary.emailLookups],
     ['Handover transactions', summary.handoverTransactions], ['Daily tickets handed over', summary.dailyHandedOver],
     ['Season passes handed over', summary.seasonHandedOver], ['Total tickets handed over', summary.ticketsHandedOver],
-    ['Tickets remaining (all customers)', summary.ticketsRemaining], ['Repeat scans', summary.repeatScans],
-    ['Duplicates blocked', summary.duplicatesBlocked], ['Failed scans', summary.failedScans], ['Failed handovers', summary.failedHandovers],
+    ['Tickets remaining (all customers)', summary.ticketsRemaining], ['QR scanned again (not collected)', summary.repeatLookups],
+    ['Scans of already handed-over tickets', summary.repeatScans], ['Partial handovers', summary.partialHandovers], ['Complete handovers', summary.completeHandovers],
+    ['Duplicates blocked', summary.duplicatesBlocked], ['Concurrent conflicts', summary.concurrentConflicts],
+    ['Failed scans', summary.failedScans], ['Failed handovers', summary.failedHandovers],
   ] as [string, number][] : [];
 
   return (
@@ -179,7 +182,7 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
                       <button type="button" className="btn btn--ghost btn--sm" aria-expanded={expanded} onClick={() => toggleRow(r.id)} aria-label={`Details of ${EVENT_LABEL[r.eventType] ?? r.eventType} at ${ist(r.createdAt)}`}>{expanded ? '−' : '+'}</button>
                     </td>
                     <td data-label="Time (IST)">{ist(r.createdAt, true)}</td>
-                    <td data-label="Event">{EVENT_LABEL[r.eventType] ?? r.eventType}</td>
+                    <td data-label="Event">{r.outcome || EVENT_LABEL[r.eventType] || r.eventType}</td>
                     <td data-label="Customer">{r.customerName ?? '—'}</td>
                     <td data-label="Email" className="ho-break">{r.customerEmail ?? '—'}</td>
                     <td data-label="Booking ref." className="ho-mono">{r.bookingReferences.join(', ') || '—'}</td>
@@ -190,6 +193,7 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
                     <td data-label="Method">{r.method === 'QR' ? 'QR code' : r.method === 'EMAIL' ? 'Email' : r.method === 'ADMIN' ? 'Admin' : '—'}</td>
                     <td data-label="Scan time">{ist(r.scanTime)}</td>
                     <td data-label="Handover time">{ist(r.handoverTime)}</td>
+                    <td data-label="Collection status">{r.collection ? `${r.collection.handedOver} of ${r.collection.eligible} handed over · ${r.collection.remaining} remaining` : '—'}</td>
                     <td data-label="Scanner">{r.staffName ?? '—'}</td>
                     <td data-label="Status"><span className={`ho-badge ho-badge--${badge.tone}`}><span aria-hidden="true">{badge.icon} </span>{badge.label}</span></td>
                     <td data-label="Handover ref." className="ho-mono">{r.handoverReference ?? '—'}</td>
