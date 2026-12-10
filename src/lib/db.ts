@@ -70,11 +70,14 @@ function getHttpSql() {
  * Otherwise nothing was saved (an interrupted transaction is rolled back by the server).
  */
 export class DatabaseUnavailableError extends AppError {
-  constructor(public outcomeUnknown = false) {
+  /** The driver's original error, for diagnostics (never shown to users). */
+  readonly cause: unknown;
+  constructor(public outcomeUnknown = false, cause?: unknown) {
     super(503, outcomeUnknown
       ? 'The connection was lost while saving, so the result could not be confirmed. Check before trying again; repeating the same request is safe.'
       : 'The service is temporarily unavailable. Nothing was saved. Please try again in a moment.',
     outcomeUnknown ? 'OUTCOME_UNKNOWN' : 'DB_UNAVAILABLE');
+    this.cause = cause;
   }
 }
 
@@ -141,7 +144,7 @@ async function connect<C>(open: () => Promise<C>): Promise<C> {
   } catch (error) {
     if (isConnectionError(error)) {
       logConnectionProblem('could not connect', error);
-      throw new DatabaseUnavailableError(false);
+      throw new DatabaseUnavailableError(false, error);
     }
     throw error;
   }
@@ -173,7 +176,7 @@ async function runInTransaction<T>(client: RawClient, prelude: (c: RawClient) =>
     if (isConnectionError(error)) {
       broken = true;
       logConnectionProblem(committing ? 'connection lost during COMMIT (outcome unknown)' : 'connection lost (rolled back)', error);
-      throw new DatabaseUnavailableError(committing);
+      throw new DatabaseUnavailableError(committing, error);
     }
     throw error;
   } finally {
@@ -219,7 +222,11 @@ function wrapClient(client: Queryable, release: () => void): Client {
   };
 }
 
-/** One statement outside a transaction. A lost connection is DatabaseUnavailableError (503). */
+/**
+ * One statement outside a transaction. A lost connection is DatabaseUnavailableError (503): a
+ * TIMEOUT means the statement may have run (OUTCOME_UNKNOWN, never retried); a failure to reach
+ * the database at all is DB_UNAVAILABLE (fetch errors are retried up to 3 times first, as before).
+ */
 export async function query<T = QueryRow>(sql: string, values: unknown[] = []): Promise<T[]> {
   try {
     if (prefersNeonHttp()) {
@@ -232,8 +239,9 @@ export async function query<T = QueryRow>(sql: string, values: unknown[] = []): 
     return (await pool.query(sql, values)).rows as T[];
   } catch (error) {
     if (isConnectionError(error)) {
-      logConnectionProblem('query failed', error);
-      throw new DatabaseUnavailableError(false);
+      const unknown = isTimeout(error) || isTimeout((error as { sourceError?: unknown }).sourceError);
+      logConnectionProblem(unknown ? 'query timed out (outcome unknown)' : 'query failed', error);
+      throw new DatabaseUnavailableError(unknown, error);
     }
     throw error;
   }
