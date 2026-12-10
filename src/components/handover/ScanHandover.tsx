@@ -26,7 +26,8 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
   const [phase, setPhase] = useState<Phase>('search');
   const [notice, setNotice] = useState<Notice>(null);
   const [overview, setOverview] = useState<CustomerOverview | null>(null);
-  const [alreadyScanned, setAlreadyScanned] = useState(false);
+  /** How this customer was found by QR (first or repeat scan); kept when the list is refreshed. */
+  const [scan, setScan] = useState<CustomerOverview['scanned']>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [email, setEmail] = useState('');
   const [bookingRef, setBookingRef] = useState('');
@@ -56,14 +57,14 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
   useEffect(() => { if (phase === 'overview' || phase === 'success') headingRef.current?.focus(); }, [phase]);
 
   function reset() {
-    setPhase('search'); setNotice(null); setOverview(null); setAlreadyScanned(false); setSelected(new Set());
+    setPhase('search'); setNotice(null); setOverview(null); setScan(null); setSelected(new Set());
     setEmail(''); setBookingRef(''); setNeedsRef(false); setVerifyKind(''); setVerifyRef(''); setReceipt(null); setShowDetails(false);
     setPending(null);
   }
 
-  function showOverview(next: CustomerOverview, scannedDuplicate = false) {
+  function showOverview(next: CustomerOverview) {
     setOverview(next);
-    setAlreadyScanned(scannedDuplicate);
+    if (next.scanned) setScan(next.scanned);
     // Keep only selections that are still available.
     const still = new Set([...next.daily, ...next.season].flatMap((g) => g.units).filter((u) => u.status === 'AVAILABLE').map((u) => u.ticketId));
     setSelected((prev) => new Set([...prev].filter((id) => still.has(id))));
@@ -98,13 +99,14 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
     }
     setSelected(new Set());
     setVerifyKind(''); setVerifyRef('');
-    showOverview(r.overview, r.alreadyScanned);
+    setScan(r.overview.scanned);
+    showOverview(r.overview);
   }
 
   async function refresh() {
     if (!overview) return;
     const res = await api<{ overview: CustomerOverview }>(`/api/handover/customer?lookupId=${encodeURIComponent(overview.lookupId)}`);
-    if (res.ok) { setPending(null); setNotice({ tone: 'ok', text: 'Customer details refreshed.' }); showOverview(res.body.overview, alreadyScanned); return; }
+    if (res.ok) { setPending(null); setNotice({ tone: 'ok', text: 'Customer details refreshed.' }); showOverview(res.body.overview); return; }
     if ('network' in res && res.network) { setNotice({ tone: 'err', text: 'Still offline. Check the connection and try again.' }); return; }
     if (res.body.code === 'LOOKUP_EXPIRED') { setNotice({ tone: 'warn', text: res.body.error ?? 'Scan the customer again.' }); return; }
     refused(res.status, res.body);
@@ -131,11 +133,13 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
     // No answer, or the server could not confirm the outcome (database unreachable or lost during
     // saving): the status is unknown — never shown as "not handed over". Retry resends the same request id.
     if (('network' in res && res.network) || res.status >= 500) { setPhase('interrupted'); return; }
-    const body = res.body as { error?: string; message?: string; code?: string; overview?: CustomerOverview };
+    const body = res.body as { error?: string; message?: string; code?: string; conflict?: string; overview?: CustomerOverview };
     setPending(null);
     if (body.overview) {
-      showOverview(body.overview, alreadyScanned);
-      setNotice({ tone: 'err', title: body.code === 'ALREADY_HANDED_OVER' ? 'Already handed over' : 'Not handed over',
+      // The server's current state replaces the screen: nothing from this attempt was recorded.
+      showOverview(body.overview);
+      setNotice({ tone: 'err',
+        title: body.conflict === 'CONCURRENT' ? 'Collection Conflict: Already Handed Over' : body.code === 'ALREADY_HANDED_OVER' ? 'Already Handed Over' : 'Not Handed Over',
         text: `${body.message ?? body.error} Nothing was recorded. The list below has been refreshed.` });
       return;
     }
@@ -160,13 +164,20 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
       <section className="ho-success" aria-labelledby="ho-success-title">
         <span className="ho-success__icon" aria-hidden="true">✓</span>
         <h2 id="ho-success-title" ref={headingRef} tabIndex={-1}>Physical Tickets Handed Over Successfully</h2>
+        {overview && (
+          <p className="ho-success__state" role="status">
+            {overview.totals.remaining === 0 ? 'All Physical Tickets Handed Over' : 'Physical Tickets Partially Handed Over'}
+          </p>
+        )}
         <dl className="ho-dl">
           <div><dt>Handover reference</dt><dd className="ho-mono">{receipt.reference}</dd></div>
           <div><dt>Customer</dt><dd>{receipt.customer.name}<br /><span className="muted">{receipt.customer.email}</span></dd></div>
-          <div><dt>Tickets handed over</dt><dd>{plural(receipt.total, 'ticket')}{' '}({receipt.daily} daily, {plural(receipt.season, 'season pass', 'season passes')})</dd></div>
+          <div><dt>This handover</dt><dd>{plural(receipt.total, 'ticket')}{' '}({receipt.daily} daily, {plural(receipt.season, 'season pass', 'season passes')})</dd></div>
+          {overview && <div><dt>Total eligible tickets</dt><dd>{overview.totals.eligible}</dd></div>}
+          {overview && <div><dt>Total handed over</dt><dd>{overview.totals.handedOver}</dd></div>}
+          {overview && <div><dt>Remaining</dt><dd>{overview.totals.remaining}</dd></div>}
           <div><dt>Handed over by</dt><dd>{receipt.staffName}</dd></div>
-          <div><dt>Time (IST)</dt><dd>{ist(receipt.createdAt, true)}</dd></div>
-          {overview && <div><dt>Still to collect</dt><dd>{overview.totals.remaining === 0 ? 'Nothing: all eligible tickets collected' : plural(overview.totals.remaining, 'ticket')}</dd></div>}
+          <div><dt>Date and time (IST)</dt><dd>{ist(receipt.createdAt, true)}</dd></div>
         </dl>
         {showDetails && (
           <ul className="ho-items" aria-label="Tickets in this handover">
@@ -239,7 +250,7 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
 
   // ---------------------------------------------------------------- overview
   const o = overview;
-  const scannedUnit = o.scanned ? units.find((u) => u.ticketReference === o.scanned!.ticketReference) : undefined;
+  const scannedUnit = scan ? units.find((u) => u.ticketReference === scan.ticketReference) : undefined;
   const allSelected = availableIds.length > 0 && availableIds.every((id) => selected.has(id));
   return (
     <section className="stack ho-overview" aria-labelledby="ho-customer">
@@ -261,22 +272,7 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
       </div>
 
       {notice && <NoticeBanner notice={notice} />}
-      {alreadyScanned && (
-        <div className="ho-alert ho-alert--warn" role="alert">
-          <strong><span aria-hidden="true">⚠ </span>Already Scanned</strong>
-          <p>
-            Ticket {o.scanned?.ticketReference} was already handed over
-            {scannedUnit?.handover ? ` on ${ist(scannedUnit.handover.at)} by ${scannedUnit.handover.staffName} (${scannedUnit.handover.reference})` : ''}.
-            {o.totals.remaining > 0 ? ` The customer still has ${plural(o.totals.remaining, 'ticket')} to collect, listed below.` : ''}
-          </p>
-        </div>
-      )}
-      {o.state === 'ALL_COLLECTED' && (
-        <div className="ho-alert ho-alert--ok" role="status">
-          <strong><span aria-hidden="true">✓ </span>All Physical Tickets Already Handed Over</strong>
-          <p>This customer has no eligible tickets left to collect.</p>
-        </div>
-      )}
+      <StatusPanel overview={o} scan={o.method === 'QR' ? scan : null} scannedUnit={scannedUnit} />
       {o.state === 'NOTHING_ELIGIBLE' && (
         <div className="ho-alert ho-alert--bad" role="alert">
           <strong><span aria-hidden="true">✕ </span>No tickets eligible for physical collection</strong>
@@ -332,6 +328,12 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
         </section>
       )}
 
+      {availableIds.length === 0 && o.state === 'ALL_COLLECTED' && (
+        <div className="ho-bar" role="region" aria-label="Selection">
+          <p className="ho-bar__summary">No eligible tickets remain to be handed over.</p>
+          <button type="button" className="btn btn--primary btn--block" disabled>Handover Physically</button>
+        </div>
+      )}
       {availableIds.length > 0 && (
         <div className="ho-bar" role="region" aria-label="Selection">
           <p className="ho-bar__summary" aria-live="polite">
@@ -368,6 +370,52 @@ export default function ScanHandover({ enabled, onDisabled, onOpenDashboard }: {
   );
 }
 
+/**
+ * Two separate answers, always both shown: was the QR scanned before (scan status), and what has
+ * physically been collected (collection status, from the server's handover records only).
+ */
+function StatusPanel({ overview: o, scan, scannedUnit }: { overview: CustomerOverview; scan: CustomerOverview['scanned']; scannedUnit?: HandoverUnit }) {
+  const t = o.totals;
+  return (
+    <div className="ho-status" aria-label="Scan and collection status">
+      {scan ? (
+        scan.previousScans === 0 ? (
+          <div className="ho-alert ho-alert--ok" role="status"><strong><span aria-hidden="true">✓ </span>QR Successfully Scanned</strong></div>
+        ) : (
+          <div className="ho-alert ho-alert--info" role="status">
+            <strong><span aria-hidden="true">ℹ </span>QR Previously Scanned</strong>
+            <p>Scanned {plural(scan.previousScans, 'time')} before{scan.lastScan ? `; last on ${ist(scan.lastScan.at)} by ${scan.lastScan.staffName}` : ''}. Scanning alone never hands over tickets.</p>
+          </div>
+        )
+      ) : o.method === 'EMAIL' ? (
+        <div className="ho-alert ho-alert--info" role="status"><strong><span aria-hidden="true">ℹ </span>Customer Found by Email</strong></div>
+      ) : null}
+      {o.state === 'NONE_COLLECTED' && (
+        <div className="ho-alert ho-alert--warn" role="status">
+          <strong><span aria-hidden="true">● </span>Physical Tickets Not Yet Handed Over</strong>
+          <p>{plural(t.remaining, 'ticket')} to collect. Select what you hand over, then confirm.</p>
+        </div>
+      )}
+      {o.state === 'PARTIAL' && (
+        <div className="ho-alert ho-alert--warn" role="status">
+          <strong><span aria-hidden="true">◐ </span>Physical Tickets Partially Handed Over</strong>
+          <p>Total tickets: {t.eligible} · Handed over: {t.handedOver} · Remaining: {t.remaining}</p>
+          {scan?.handedOver && scannedUnit?.handover && (
+            <p>This QR&apos;s ticket {scan.ticketReference} was handed over on {ist(scannedUnit.handover.at)} by {scannedUnit.handover.staffName} ({scannedUnit.handover.reference}).</p>
+          )}
+        </div>
+      )}
+      {o.state === 'ALL_COLLECTED' && (
+        <div className="ho-alert ho-alert--done" role="alert">
+          <strong className="ho-status__big"><span aria-hidden="true">✓ </span>Already Handed Over</strong>
+          <p><strong>All Physical Tickets Have Already Been Collected</strong></p>
+          <p>Total tickets: {t.eligible} · Handed over: {t.handedOver} · Remaining: 0</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function NoticeBanner({ notice }: { notice: NonNullable<Notice> }) {
   const icon = notice.tone === 'ok' ? '✓' : notice.tone === 'warn' ? '⚠' : '✕';
   return (
@@ -390,7 +438,7 @@ function UnitList({ units, selected, onToggle }: { units: HandoverUnit[]; select
                 <input type="checkbox" className="ho-unit__input" checked={on} onChange={() => onToggle(u)} />
                 <span className="ho-unit__check" aria-hidden="true">{on ? '✓' : ''}</span>
                 <span className="ho-unit__ref ho-mono">{u.ticketReference}</span>
-                <span className="ho-badge ho-badge--info">{on ? 'Selected' : 'Ready to hand over'}</span>
+                <span className={`ho-badge ${on ? 'ho-badge--select' : 'ho-badge--info'}`}>{on ? 'Selected for Handover' : 'Not Yet Handed Over'}</span>
               </label>
             </li>
           );
@@ -401,9 +449,9 @@ function UnitList({ units, selected, onToggle }: { units: HandoverUnit[]; select
               <span className="ho-unit__check" aria-hidden="true">{u.status === 'HANDED_OVER' ? '✓' : '✕'}</span>
               <span className="ho-unit__ref ho-mono">{u.ticketReference}</span>
               {u.status === 'HANDED_OVER' ? (
-                <span className="ho-badge ho-badge--ok">Handed over{u.handover ? ` · ${ist(u.handover.at)} · ${u.handover.staffName}` : ''}</span>
+                <span className="ho-badge ho-badge--ok">Already Handed Over{u.handover ? ` · ${ist(u.handover.at)} · ${u.handover.staffName} · ${u.handover.reference}` : ''}</span>
               ) : (
-                <span className="ho-badge ho-badge--bad">Not eligible: {u.reason}</span>
+                <span className="ho-badge ho-badge--bad">Ineligible: {u.reason}</span>
               )}
             </div>
           </li>

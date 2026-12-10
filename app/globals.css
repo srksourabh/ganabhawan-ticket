@@ -2803,12 +2803,19 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 .ho-badge--warn { color: #92400e; background: #fffbeb; border-color: #fde68a; }
 .ho-badge--bad { color: #991b1b; background: #fef2f2; border-color: #fecaca; white-space: normal; }
 .ho-badge--info { color: var(--ink-light); background: var(--paper-subtle); border-color: var(--border); }
+.ho-badge--select { color: #15803d; background: #fff; border: 2px dashed #15803d; }
+.ho-unit--done .ho-badge--ok { background: #fff; }
 .ho-alert { border-radius: var(--radius); padding: 0.85rem 1rem; border: 2px solid; }
 .ho-alert p { margin: 0.25rem 0 0; }
 .ho-alert strong { font-size: 1.05rem; }
 .ho-alert--ok { color: #065f46; background: #ecfdf5; border-color: #a7f3d0; }
 .ho-alert--warn { color: #7c2d12; background: #fffbeb; border-color: #f59e0b; }
 .ho-alert--bad { color: #991b1b; background: #fef2f2; border-color: #fca5a5; }
+.ho-alert--info { color: #1e3a8a; background: #eff6ff; border-color: #93c5fd; }
+.ho-alert--done { color: #064e3b; background: #d1fae5; border-color: #059669; border-width: 3px; }
+.ho-status { display: grid; gap: 0.5rem; }
+.ho-status__big { font-size: clamp(1.3rem, 5vw, 1.7rem) !important; }
+.ho-success__state { font-weight: 800; font-size: 1.15rem; margin: 0 0 0.8rem; }
 .ho-closed { font-size: 1.05rem; }
 .ho-camera { position: relative; border-radius: var(--radius-lg); background: #140f0c; overflow: hidden; aspect-ratio: 4 / 3; max-height: 60vh; display: grid; place-items: center; border: 2px solid var(--border-gold); }
 .ho-camera__video { width: 100%; height: 100%; object-fit: cover; display: none; }
@@ -2827,13 +2834,14 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 .ho-unit .ho-badge { white-space: normal; max-width: 100%; }
 .ho-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; min-height: 52px; padding: 0.5rem 0.75rem; border-radius: var(--radius-sm); border: 2px solid var(--border); background: var(--surface); }
 .ho-unit--available { cursor: pointer; }
-.ho-unit--selected { border-color: #15803d; background: #f0fdf4; }
-.ho-unit--done { background: #f6f6f4; color: var(--muted); }
+/* Selected (not yet recorded): white card, outlined square tick. Handed over (recorded): green card, filled round tick. */
+.ho-unit--selected { border-color: #15803d; background: #fff; }
+.ho-unit--done { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
 .ho-unit--ineligible { background: #fff7f7; border-style: dashed; }
 .ho-unit__input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .ho-unit__check { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 2px solid var(--muted-light); display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; background: #fff; }
-.ho-unit--selected .ho-unit__check { background: #15803d; border-color: #15803d; color: #fff; }
-.ho-unit--done .ho-unit__check { border-color: #6b7280; color: #374151; }
+.ho-unit--selected .ho-unit__check { background: #fff; border: 3px solid #15803d; color: #15803d; }
+.ho-unit--done .ho-unit__check { border-radius: 50%; background: #15803d; border-color: #15803d; color: #fff; }
 .ho-unit--ineligible .ho-unit__check { border-color: #b91c1c; color: #b91c1c; }
 .ho-unit__ref { font-weight: 600; }
 .ho-bar { position: sticky; bottom: calc(var(--dock-height, 0px) + var(--safe-bottom) + var(--cookie-space, 0px) + 0.5rem); background: var(--surface); border: 1px solid var(--border-gold); border-radius: var(--radius); box-shadow: var(--shadow-pop); padding: 0.8rem; display: grid; gap: 0.6rem; z-index: 6; }

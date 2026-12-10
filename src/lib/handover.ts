@@ -92,8 +92,12 @@ export interface CustomerOverview {
   state: 'NONE_COLLECTED' | 'PARTIAL' | 'ALL_COLLECTED' | 'NOTHING_ELIGIBLE';
   daily: DailyGroup[];
   season: SeasonGroup[];
-  /** The QR code scanned (method QR): which ticket, and whether it was already handed over. */
-  scanned: { ticketReference: string; handedOver: boolean } | null;
+  /**
+   * The QR code scanned (method QR): which ticket, whether that ticket was already handed over, and
+   * whether this same QR code had been scanned before (any staff member). Scanning never changes
+   * collection status: only a confirmed handover does.
+   */
+  scanned: { ticketReference: string; handedOver: boolean; previousScans: number; lastScan: { at: string; staffName: string } | null } | null;
   /** Earlier activity for this customer, newest first. */
   history: {
     previousLookup: { at: string; staffName: string; method: string } | null;
@@ -146,6 +150,8 @@ export function toUnit(r: UnitRow, nowMs = Date.now()): HandoverUnit {
 }
 
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+const istClock = (v: string) => new Date(v).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const allUnitsOf = (o: CustomerOverview) => [...o.daily, ...o.season].flatMap((g) => g.units);
 
 function emailOf(contact: string) {
   return contact.includes('@') ? contact : '';
@@ -189,12 +195,8 @@ export function buildOverview(base: { lookupId: string; method: LookupMethod; lo
   };
   daily.forEach(count);
   season.forEach(count);
-  const handedOver = units.filter((u) => u.status === 'HANDED_OVER').length;
-  const remaining = units.filter((u) => u.status === 'AVAILABLE').length;
-  const ineligible = units.filter((u) => u.status === 'INELIGIBLE').length;
-  const eligible = handedOver + remaining;
+  const { handedOver, remaining, ineligible, eligible, state } = collectionSnapshot(units);
   const of = (kind: string, status?: string) => units.filter((u) => u.kind === kind && (status ? u.status === status : u.status !== 'INELIGIBLE')).length;
-  const state = eligible === 0 ? 'NOTHING_ELIGIBLE' : remaining === 0 ? 'ALL_COLLECTED' : handedOver === 0 ? 'NONE_COLLECTED' : 'PARTIAL';
   return {
     ...base,
     totals: { eligible, handedOver, remaining, ineligible, daily: of('DAILY'), season: of('SEASON'), dailyRemaining: of('DAILY', 'AVAILABLE'), seasonRemaining: of('SEASON', 'AVAILABLE') },
@@ -202,6 +204,25 @@ export function buildOverview(base: { lookupId: string; method: LookupMethod; lo
     daily: [...daily.values()].sort((a, b) => (a.startsAt ?? '').localeCompare(b.startsAt ?? '') || a.zone.localeCompare(b.zone) || a.bookingReference.localeCompare(b.bookingReference)),
     season: [...season.values()],
   };
+}
+
+/**
+ * A customer's collection status, from the database's handover records (never from scan counts):
+ * nothing collected yet, partly collected, everything collected, or nothing eligible at all.
+ */
+export function collectionSnapshot(units: Pick<HandoverUnit, 'status'>[]) {
+  const handedOver = units.filter((u) => u.status === 'HANDED_OVER').length;
+  const remaining = units.filter((u) => u.status === 'AVAILABLE').length;
+  const ineligible = units.filter((u) => u.status === 'INELIGIBLE').length;
+  const eligible = handedOver + remaining;
+  const state: CustomerOverview['state'] = eligible === 0 ? 'NOTHING_ELIGIBLE' : remaining === 0 ? 'ALL_COLLECTED' : handedOver === 0 ? 'NONE_COLLECTED' : 'PARTIAL';
+  return { eligible, handedOver, remaining, ineligible, state };
+}
+
+/** The collection snapshot stored with a log event (what the customer had at that moment). */
+function collectionDetail(units: Pick<HandoverUnit, 'status'>[]) {
+  const s = collectionSnapshot(units);
+  return { collection: s.state, eligible: s.eligible, handedOver: s.handedOver, remaining: s.remaining };
 }
 
 async function customerHistory(db: Db, customerId: string, excludeEventId: string | null): Promise<CustomerOverview['history']> {
@@ -311,14 +332,27 @@ export async function lookupByQr(staff: User, input: { token?: unknown; requestI
     const units = (await loadUnits(c, { customerId: customer!.id })).map((u) => toUnit(u));
     const scannedUnit = units.find((u) => u.ticketId === credential.ticket_id);
     const alreadyScanned = scannedUnit?.status === 'HANDED_OVER';
+    // Earlier scans of THIS QR code (by anyone). Informational only: a repeat scan never blocks a
+    // handover and never changes what has been collected.
+    const earlier = (await c.query<{ n: number; created_at: Date; staff_name: string }>(
+      `SELECT count(*) OVER ()::int n, created_at, staff_name FROM scan_handover_events
+       WHERE customer_id=$1 AND method='QR' AND event_type IN ('QR_SCAN_SUCCESS','QR_SCAN_DUPLICATE') AND ticket_ids @> ARRAY[$2]::uuid[]
+       ORDER BY created_at DESC, seq DESC LIMIT 1`,
+      [customer!.id, credential.ticket_id],
+    )).rows[0];
+    const previousScans = Number(earlier?.n ?? 0);
     const event = await recordEvent(c, {
       type: alreadyScanned ? 'QR_SCAN_DUPLICATE' : 'QR_SCAN_SUCCESS', status: alreadyScanned ? 'INFO' : 'SUCCESS', method: 'QR', staff, customer,
       units: scannedUnit ? [scannedUnit] : [], requestId,
       reason: alreadyScanned ? `Ticket ${credential.ticket_reference} was already handed over (${scannedUnit?.handover?.reference}).` : null,
+      detail: { qrScan: previousScans === 0 ? 'FIRST' : 'REPEAT', previousScans, ...collectionDetail(units) },
     });
     const overview = buildOverview({
       lookupId: event.id, method: 'QR', lookedUpAt: new Date(event.created_at).toISOString(), customer: customer!,
-      scanned: { ticketReference: credential.ticket_reference, handedOver: alreadyScanned },
+      scanned: {
+        ticketReference: credential.ticket_reference, handedOver: alreadyScanned, previousScans,
+        lastScan: earlier ? { at: new Date(earlier.created_at).toISOString(), staffName: earlier.staff_name ?? '' } : null,
+      },
       history: await customerHistory(c, customer!.id, event.id),
     }, units);
     return { found: true, alreadyScanned, overview };
@@ -363,7 +397,7 @@ export async function lookupByEmail(staff: User, input: { email?: unknown; booki
       await recordEvent(c, { type: 'EMAIL_LOOKUP_NO_RESULT', status: 'FAILED', method: 'EMAIL', staff, reason: message, requestId });
       return { found: false, code: customer ? 'NO_TICKETS' : 'EMAIL_NOT_FOUND', message };
     }
-    const event = await recordEvent(c, { type: 'EMAIL_LOOKUP_SUCCESS', status: 'SUCCESS', method: 'EMAIL', staff, customer, requestId });
+    const event = await recordEvent(c, { type: 'EMAIL_LOOKUP_SUCCESS', status: 'SUCCESS', method: 'EMAIL', staff, customer, requestId, detail: collectionDetail(units) });
     const overview = buildOverview({
       lookupId: event.id, method: 'EMAIL', lookedUpAt: new Date(event.created_at).toISOString(), customer, scanned: null,
       history: await customerHistory(c, customer.id, event.id),
@@ -419,7 +453,11 @@ export interface HandoverReceipt {
 
 export type HandoverResult =
   | { ok: true; replayed: boolean; handover: HandoverReceipt; overview: CustomerOverview }
-  | { ok: false; code: 'ALREADY_HANDED_OVER' | 'INELIGIBLE' | 'NOT_THIS_CUSTOMER'; message: string; tickets: string[]; overview: CustomerOverview };
+  | {
+    ok: false; code: 'ALREADY_HANDED_OVER' | 'INELIGIBLE' | 'NOT_THIS_CUSTOMER'; message: string; tickets: string[]; overview: CustomerOverview;
+    /** For ALREADY_HANDED_OVER: CONCURRENT = another device recorded it after this lookup was made. */
+    conflict?: 'CONCURRENT' | 'ALREADY_COLLECTED';
+  };
 
 function parseTicketIds(value: unknown): string[] {
   requireValue(Array.isArray(value) && value.length > 0, 'Select at least one ticket to hand over.', 400);
@@ -510,9 +548,23 @@ export async function performHandover(staff: User, input: { requestId?: unknown;
     }
     const taken = selected.filter((s) => s.unit.status === 'HANDED_OVER').map((s) => s.unit);
     if (taken.length > 0) {
-      const message = `Already handed over: ${taken.map((u) => `${u.ticketReference} (${u.handover?.reference}, ${u.handover?.staffName})`).join(', ')}. Nothing was handed over; the list has been refreshed.`;
-      await recordEvent(c, { type: 'HANDOVER_DUPLICATE_BLOCKED', status: 'BLOCKED', method: lookup.method, staff, customer, units: taken, reason: message, requestId, lookupEventId: lookup.id, scannedAt: iso(lookup.created_at) });
-      return { ok: false, code: 'ALREADY_HANDED_OVER', message, tickets: taken.map((u) => u.ticketReference), overview: await overview() };
+      // Recorded through ANOTHER lookup after this one was opened → another device got there first
+      // (a concurrent conflict). Otherwise the screen was simply out of date.
+      const concurrent = Boolean((await c.query(
+        `SELECT 1 FROM physical_handovers WHERE reference = ANY($1::text[]) AND created_at >= $2 AND lookup_event_id IS DISTINCT FROM $3 LIMIT 1`,
+        [taken.map((u) => u.handover?.reference ?? ''), lookup.created_at, lookup.id],
+      )).rows[0]);
+      const list = taken.map((u) => `${u.ticketReference} (${u.handover?.reference}, ${u.handover?.staffName}${u.handover ? `, ${istClock(u.handover.at)} IST` : ''})`).join(', ');
+      const message = concurrent
+        ? `Collection conflict: another staff member handed over ${list} while this screen was open. Nothing was handed over; the list has been refreshed.`
+        : `Already handed over: ${list}. Nothing was handed over; the list has been refreshed.`;
+      const conflict = concurrent ? 'CONCURRENT' as const : 'ALREADY_COLLECTED' as const;
+      const after = await overview();
+      await recordEvent(c, {
+        type: 'HANDOVER_DUPLICATE_BLOCKED', status: 'BLOCKED', method: lookup.method, staff, customer, units: taken, reason: message, requestId,
+        lookupEventId: lookup.id, scannedAt: iso(lookup.created_at), detail: { conflict, requested: ticketIds.length, ...collectionDetail(allUnitsOf(after)) },
+      });
+      return { ok: false, code: 'ALREADY_HANDED_OVER', conflict, message, tickets: taken.map((u) => u.ticketReference), overview: after };
     }
     const refused = selected.filter((s) => s.unit.status !== 'AVAILABLE').map((s) => s.unit);
     if (refused.length > 0) {
@@ -553,21 +605,23 @@ export async function performHandover(staff: User, input: { requestId?: unknown;
         if (pg.code === '23505' && pg.constraint === 'physical_handovers_reference_key') continue;
         if (pg.code === '23505' && pg.constraint === 'physical_handover_items_once') {
           // Defence in depth: the row locks above already serialise handovers of the same ticket.
-          const message = 'A selected ticket was handed over at the same moment by another device. Nothing was handed over; the list has been refreshed.';
-          await recordEvent(c, { type: 'HANDOVER_DUPLICATE_BLOCKED', status: 'BLOCKED', method: lookup.method, staff, customer, units, reason: message, requestId, lookupEventId: lookup.id, scannedAt: iso(lookup.created_at) });
-          return { ok: false, code: 'ALREADY_HANDED_OVER', message, tickets: units.map((u) => u.ticketReference), overview: await overview() };
+          const message = 'Collection conflict: a selected ticket was handed over at the same moment by another device. Nothing was handed over; the list has been refreshed.';
+          await recordEvent(c, { type: 'HANDOVER_DUPLICATE_BLOCKED', status: 'BLOCKED', method: lookup.method, staff, customer, units, reason: message, requestId, lookupEventId: lookup.id, scannedAt: iso(lookup.created_at), detail: { conflict: 'CONCURRENT', requested: ticketIds.length } });
+          return { ok: false, code: 'ALREADY_HANDED_OVER', conflict: 'CONCURRENT', message, tickets: units.map((u) => u.ticketReference), overview: await overview() };
         }
         throw error;
       }
     }
     requireValue(handover, 'Could not create a handover reference. Try again.', 503);
+    // The customer's status after this handover (same transaction, so it includes it): partial or complete.
+    const after = await overview();
     await recordEvent(c, {
       type: 'HANDOVER_SUCCESS', status: 'SUCCESS', method: lookup.method, staff, customer, units, requestId,
       lookupEventId: lookup.id, scannedAt: iso(lookup.created_at), handoverId: handover!.id, handoverReference: handover!.reference,
-      detail: { verification: verification.kind, verificationReference: verification.reference },
+      detail: { verification: verification.kind, verificationReference: verification.reference, ...collectionDetail(allUnitsOf(after)) },
     });
     await audit(c, staff.id, 'handover.complete', handover!.id, { reference: handover!.reference, customerId: customer!.id, tickets: units.map((u) => u.ticketReference) });
-    return { ok: true, replayed: false, handover: await receiptFor(c, handover!.id), overview: await overview() };
+    return { ok: true, replayed: false, handover: await receiptFor(c, handover!.id), overview: after };
   });
 }
 
