@@ -1,5 +1,8 @@
 # 07 — Test Results
 
+> **Superseded by `17-FINAL-TEST-RESULTS.md`** (10 Dec 2026, after the final remediation: the 12
+> e2e failures and 7 skips below are resolved there). This page records the first round.
+
 Run on 9 December 2026, branch `atul/gate-scanning-system` at `32d0b9c`, isolated loopback PostgreSQL, synthetic data only.
 
 ## Summary

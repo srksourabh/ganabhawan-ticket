@@ -1,5 +1,7 @@
 # 02 — System Architecture
 
+> **Update 10 Dec 2026 (final remediation):** desk and door now share `src/lib/ticket-eligibility.ts`; database failures map to 503 `DB_UNAVAILABLE`/`OUTCOME_UNKNOWN` in `src/lib/db.ts`; rehearsal tooling lives in `scripts/rehearsal/` and never runs against production (doc 16).
+
 ## Components
 
 ```

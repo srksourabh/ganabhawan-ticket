@@ -1,5 +1,7 @@
 # 08 — Security Audit Report
 
+> **Update 10 Dec 2026 (final remediation):** the review findings closed in this round — desk/door eligibility mismatch (P1), lookup ids usable by other staff (P2), crash/false-success on database loss (P2) — are fixed and tested; see doc 13 §3–5. The rehearsal kit's fail-closed guard is described in doc 16.
+
 Scope: the changes on `atul/gate-scanning-system` since `229a481` (handover, scanner/sales management, admission hardening, staff login, storefront closure). Method: code review of every changed file, real-database integration tests, browser walkthrough against a local server with synthetic data, secrets scan of the diff and the built client bundle.
 
 ## Required fixes

@@ -26,6 +26,19 @@ npm run db:migrate
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm run build:vinext && node scripts/check-bundle-secrets.mjs dist/client` | Production build + no secrets in the client bundle (as CI) |
 
+## Final remediation additions (10 Dec 2026)
+
+- **e2e against the real app:** build once (`npx next build`), then `npx next start --hostname localhost --port 3312`
+  with a loopback `DATABASE_URL`, and run Playwright with `E2E_LOCAL_DATABASE=yes` plus a synthetic admin
+  (`E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`). `tests/e2e/support/seed-e2e.ts` adds the synthetic gate and sale
+  programmes. Use the production build: under OneDrive, `next dev` Fast Refresh rebuilt on every request and
+  reloaded pages in a loop. A fresh page load starts the guest cart empty by design, so cart specs build the
+  cart through the catalogue.
+- **QR rehearsal kit:** `npm run rehearsal:reset` / `npm run rehearsal:generate` (see `rehearsal/README.md`),
+  real devices per `14-REAL-DEVICE-REHEARSAL-GUIDE.md`.
+- New suites: `integration-shared-eligibility`, `integration-handover-lookup-session`, `integration-db-resilience`,
+  `integration-historical-qr`, `qr-reliability`, `closure-notice`, `rehearsal-guard`. Results: `17-FINAL-TEST-RESULTS.md`.
+
 ## Browser checks (local server, synthetic data)
 
 Not committed (evidence folder). To reproduce:

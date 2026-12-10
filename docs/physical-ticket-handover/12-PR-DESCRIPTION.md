@@ -1,5 +1,8 @@
 # Physical ticket handover, scanner management and online booking closure
 
+
+> **Update 10 Dec 2026 (final remediation):** this round adds the shared desk/door eligibility rule, staff-bound lookups, database-failure handling, the QR rehearsal kit, the approved closure wording and the rewritten e2e specs; see docs 13–18.
+
 ## Summary
 
 - `/gate` becomes the **Physical Ticket Handover** desk: scan a customer's QR (or search their email), see all their tickets grouped by programme (season passes separate), select with a green checkmark, **Handover Physically** → confirm → **Physical Tickets Handed Over Successfully**. A **Handover Dashboard** shows every handover from every device. Programme admission moves unchanged to `/gate/admission`.

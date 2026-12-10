@@ -1,5 +1,10 @@
 # 01 — Implementation Summary
 
+> **Final remediation (10 Dec 2026):** a follow-up round fixed the review findings (shared
+> desk/door eligibility, staff-bound lookups, database-failure handling, outdated e2e tests,
+> closure wording) and added the QR rehearsal kit. See `13-FINAL-REMEDIATION-REPORT.md` and
+> docs 14–18. Statements below describe the first implementation round and are kept as written.
+
 Branch: `atul/gate-scanning-system` (local commits only; nothing pushed, merged or deployed).
 
 ## What was built
@@ -11,7 +16,7 @@ Branch: `atul/gate-scanning-system` (local commits only; nothing pushed, merged 
 | **Programme admission** | Unchanged in behaviour, moved to the protected route `/gate/admission` (link on `/gate`). Hardened (see Security). |
 | **Scanner Management** (admin tab) | Global **Physical Ticket Scanning** switch, default **disabled**, enforced by the server (every `/api/handover/*` write and lookup returns 423 when disabled). Metrics (awaiting collection, handed over, successful handovers, staff active) and full setting history with who/when/why. No programme, gate or time window. |
 | **Booking Sales Management** (admin tab) | Master **Online Booking** switch plus **Daily tickets** and **Season passes** switches (master overrides both), per-programme close (existing performance sales controls) and per-season-pass close (existing "on sale" flag) without unpublishing. Every change is logged centrally. |
-| **Customer closure messaging** | "Online Booking Closed" / "Online ticket booking is now closed. Please contact Ganabhavan Hall directly for ticket availability and further assistance." in English and Bengali on home, catalogue, programme detail (daily seats and season sections), booking page, cart and checkout. Sold out, online closed, cancelled and unavailable are distinct states. |
+| **Customer closure messaging** | "Online Booking Closed" / "Online booking has been closed. Please contact Ganabhawan Hall directly." (approved wording, updated in `e2c8d1b`) in English and Bengali on home, catalogue, programme detail (daily seats and season sections), booking page, cart and checkout. Sold out, online closed, cancelled and unavailable are distinct states. |
 | **Backend booking enforcement** | Holds and payment orders refuse new purchases when closed (`ONLINE_BOOKING_CLOSED`, 409), under the commerce advisory lock. Payments already made complete through callback, webhook and reconciliation (never blocked). |
 | **Scan & Handover Logs** (admin tab) | Log, breakdowns, collection report (customers with tickets still to collect), CSV export (summary rows or one row per ticket) with spreadsheet-formula protection, IST timestamps and a generation header. |
 | **Security fixes** | 18.1 staff login never puts credentials in the URL (POST form, submit disabled until hydrated). 18.2 scan/handover request ids are bound to the original request (reuse with different content → 409). 18.3 handover and admission refuse cancelled/refunded bookings. 18.4 compact cookie banner on staff routes; staff pages reserve its height. 18.5 real database integration tests. |

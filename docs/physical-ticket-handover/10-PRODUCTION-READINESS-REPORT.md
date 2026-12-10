@@ -1,5 +1,7 @@
 # 10 — Production Readiness Report
 
+> **Update 10 Dec 2026 (final remediation):** superseded by `13-FINAL-REMEDIATION-REPORT.md` and `18-RELEASE-READINESS-CHECKLIST.md`. Current verdict: **ready with conditions** (real-device test, owner/management confirmations, historical payment verification).
+
 **Verdict: ready for independent review.** Not deployed. Production deployment should follow review, the owner decisions below and the rehearsal in `09-PRODUCTION-DEPLOYMENT-RUNBOOK.md`.
 
 ## Evidence

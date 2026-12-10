@@ -29,7 +29,7 @@ Staff accounts are created and managed exactly as before (Staff tab). Scanner st
 | Per programme (zone) | Close or reopen sales of one programme without unpublishing it. |
 | Per season pass | "On sale" switch per pass. |
 
-When closed, customers see **Online Booking Closed** — "Online ticket booking is now closed. Please contact Ganabhavan Hall directly for ticket availability and further assistance." (English and Bengali) on the home page, catalogue, programme details, booking page, cart and checkout. Sold-out, cancelled and unavailable items keep their own labels.
+When closed, customers see **Online Booking Closed** — "Online booking has been closed. Please contact Ganabhawan Hall directly." (English and Bengali) on the home page, catalogue, programme details, booking page, cart and checkout. Sold-out, cancelled and unavailable items keep their own labels.
 
 What closure does **not** do: it does not cancel bookings, release seats, refund, or block payments already made. A customer who has paid before the close receives tickets as normal (payment callback, webhook and reconciliation are never blocked). Customers holding seats at the moment of closure cannot start a new payment.
 
