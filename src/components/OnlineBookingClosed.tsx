@@ -22,17 +22,27 @@ export function useSalesControls(given?: SalesControls | null) {
 }
 
 /**
+ * Which notice a page shows for the admin's switches: null = none. 'all' when the master switch
+ * is closed (or both kinds are); otherwise 'daily' / 'season' only on a page of that scope whose
+ * kind is closed. Only the three sales switches count — the scanner (handover) switch never does.
+ * A single closed programme or pass is shown on its own product (ClosureNotice via closedReason).
+ */
+export function closureNoticeScope(c: SalesControls | null, scope: 'all' | 'daily' | 'season' = 'all'): 'all' | 'daily' | 'season' | null {
+  if (!c) return null;
+  const master = !c.onlineBookingOpen || (!c.dailySalesOpen && !c.seasonSalesOpen);
+  if (master) return 'all';
+  const kindClosed = scope === 'daily' ? !c.dailySalesOpen : scope === 'season' ? !c.seasonSalesOpen : false;
+  return kindClosed ? scope : null;
+}
+
+/**
  * "Online Booking Closed" notice (English and Bengali). `scope` picks which switch matters:
  * 'all' shows only when the master switch is closed (or both kinds are), 'daily' / 'season'
  * also when that kind alone is closed. Renders nothing while sales are open or unknown.
  */
 export default function OnlineBookingClosed({ controls, scope = 'all', className = '' }: { controls?: SalesControls | null; scope?: 'all' | 'daily' | 'season'; className?: string }) {
-  const c = useSalesControls(controls);
-  if (!c) return null;
-  const master = !c.onlineBookingOpen || (!c.dailySalesOpen && !c.seasonSalesOpen);
-  const kindClosed = scope === 'daily' ? !c.dailySalesOpen : scope === 'season' ? !c.seasonSalesOpen : false;
-  if (!master && !kindClosed) return null;
-  return <ClosureNotice scope={master ? 'all' : scope} className={className} />;
+  const shown = closureNoticeScope(useSalesControls(controls), scope);
+  return shown ? <ClosureNotice scope={shown} className={className} /> : null;
 }
 
 /** The notice itself (used where the server already said this product's online booking is closed). */

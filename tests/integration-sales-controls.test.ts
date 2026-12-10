@@ -66,7 +66,7 @@ async function staffUser(role: User['role'], name = role + ' person') {
 }
 const hold = (u: User, productId: string, quantity = 1) => commerce.reserve(u, { productId, quantity, version: 1 }, randomUUID()) as Promise<{ id: string; reference: string }>;
 const closed = (e: { status?: number; code?: string; message?: string }) =>
-  e.status === 409 && e.code === 'ONLINE_BOOKING_CLOSED' && e.message === 'Online ticket booking is now closed. Please contact Ganabhavan Hall directly for ticket availability and further assistance.';
+  e.status === 409 && e.code === 'ONLINE_BOOKING_CLOSED' && e.message === 'Online booking has been closed. Please contact Ganabhawan Hall directly.';
 
 async function festival() {
   const a = await makeShow({ title: 'Macbeth 2.0', allocation: 40 });

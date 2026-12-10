@@ -93,7 +93,7 @@ export default function SalesPanel() {
       <h2 className="h3">Booking Sales Management</h2>
       <p className="muted">
         Stop or resume online ticket sales. Programmes stay published and visible; customers see
-        &quot;Online booking closed&quot; with a note to contact Ganabhavan Hall. Existing bookings, seats and payments are not changed, and a
+        &quot;Online booking has been closed. Please contact Ganabhawan Hall directly.&quot; Existing bookings, seats and payments are not changed, and a
         payment the customer has already made is always confirmed. Physical ticket collection is controlled separately (Scanner Management).
       </p>
       {error && <div className="ho-alert ho-alert--bad" role="alert"><p>{error}</p></div>}

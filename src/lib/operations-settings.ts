@@ -39,7 +39,8 @@ export const DEFAULT_SETTINGS: OperationsSettings = {
   version: 0, ready: false,
 };
 
-export const ONLINE_BOOKING_CLOSED = 'Online ticket booking is now closed. Please contact Ganabhavan Hall directly for ticket availability and further assistance.';
+/** The approved closure wording (English); the notice on purchase pages uses the same sentence. */
+export const ONLINE_BOOKING_CLOSED = 'Online booking has been closed. Please contact Ganabhawan Hall directly.';
 export const HANDOVER_DISABLED = 'Physical ticket collection is currently closed. Please contact the administrator.';
 export const SETTINGS_NOT_READY = 'This setting can be changed once the database update (migration 0014) is applied. Nothing was changed.';
 
