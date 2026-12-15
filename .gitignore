@@ -20,3 +20,9 @@ artifacts/
 .env.local
 
 docs/
+# QR rehearsal output (scripts/rehearsal/generate.ts): live tokens, fixture data and staff passwords.
+# Only README.md in that folder is committed (git add -f).
+docs/physical-ticket-handover/rehearsal/qr/
+docs/physical-ticket-handover/rehearsal/.local/
+docs/physical-ticket-handover/rehearsal/rehearsal-tickets.pdf
+docs/physical-ticket-handover/rehearsal/rehearsal-reference.md

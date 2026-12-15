@@ -10,6 +10,7 @@ import {
   ORGANISATION_BN,
 } from '@/lib/brand';
 import { useLocale } from '@/components/LocaleProvider';
+import OnlineBookingClosed from '@/components/OnlineBookingClosed';
 
 export default function HomePage() {
   const { locale, t } = useLocale();
@@ -56,6 +57,7 @@ export default function HomePage() {
             {brandAlt}
           </p>
           <p className="home-stage__lead">{t('home.lead')}</p>
+          <OnlineBookingClosed className="home-closure" />
           <div className="home-stage__actions">
             <Link href="/catalogue" className="btn btn--primary">
               <span>{t('home.cta')}</span>

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * The one staff sign-in form: email (or username) + password, nothing else.
@@ -24,6 +24,14 @@ export default function StaffLoginForm({ portal, eyebrow, title, intro, next, ot
   const [error, setError] = useState('');
   const [wrongDoor, setWrongDoor] = useState(false);
   const [busy, setBusy] = useState(false);
+  /**
+   * Credentials must never reach a URL. Before React hydrates, a native submit would use the
+   * form's method; it is POST (body, not query string) and the button stays disabled until the
+   * script is ready, which also blocks Enter-key submission (HTML implicit submission).
+   */
+  const [ready, setReady] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setReady(true), []);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -53,7 +61,7 @@ export default function StaffLoginForm({ portal, eyebrow, title, intro, next, ot
 
   return (
     <main className="admin-login">
-      <form className="admin-login__card" onSubmit={onSubmit}>
+      <form className="admin-login__card" method="post" action="/api/auth/password" onSubmit={onSubmit}>
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
         <p className="muted">{intro}</p>
@@ -73,8 +81,8 @@ export default function StaffLoginForm({ portal, eyebrow, title, intro, next, ot
           </p>
         )}
 
-        <button className="btn btn--primary btn--block" type="submit" disabled={busy}>
-          {busy ? 'Signing in…' : 'Login'}
+        <button className="btn btn--primary btn--block" type="submit" disabled={busy || !ready}>
+          {busy ? 'Signing in…' : ready ? 'Login' : 'Loading…'}
         </button>
 
         <p className="muted" style={{ marginTop: '1rem', textAlign: 'center' }}>

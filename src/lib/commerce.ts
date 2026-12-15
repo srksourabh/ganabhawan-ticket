@@ -7,6 +7,7 @@ import { markAttemptsConfirmed } from './attempts';
 import { assertLiveConfiguration, publicSalesOpen } from './env';
 import { salesOpen, seasonSaleBlocked, type CoveredPerformance } from './availability';
 import { assertCanPurchase } from './account-contacts';
+import { assertOnlineSalesOpen } from './operations-settings';
 import { dailyPricingSnapshot, loadZonePrices, seasonPricing, seasonPricingSnapshot, seasonProductPricing, type PricingZone } from './pricing';
 import type { User } from './types';
 export async function movement(c:Client,poolId:string,operation:string,held:number,committed:number,reason:string) {
@@ -43,6 +44,8 @@ export async function assertHeldBookingsSellable(c:Client,bookingIds:string[]) {
   const rows=(await c.query<{kind:string;enabled:boolean;festival_status:string}>(
    'SELECT p.kind,p.enabled,f.status festival_status FROM bookings b JOIN products p ON p.id=b.product_id JOIN festivals f ON f.id=p.festival_id WHERE b.id=ANY($1::uuid[])',[bookingIds])).rows;
   requireValue(rows.every(r=>r.festival_status==='PUBLISHED'),'Ticket sales are paused.');
+  // The admin's online-booking switches (Booking Sales Management): no new payment order after a close.
+  await assertOnlineSalesOpen(c,rows.map(r=>r.kind));
   requireValue(rows.every(r=>r.enabled),'This ticket option is not available.');
   if(rows.some(r=>seasonSaleBlocked(r.kind))) throw new AppError(409,SEASON_SALES_CLOSED,'SEASON_SALES_CLOSED');
   // An All Together hold is never paid at more than its current original total (pricing.ts).
@@ -58,6 +61,8 @@ export async function loadProductForHold(c:Client,input:HoldInput) {
   const product=await one(c,`SELECT p.*,f.status festival_status,f.hold_minutes,f.max_quantity,f.terms,f.physical_required FROM products p JOIN festivals f ON f.id=p.festival_id WHERE p.id=$1 FOR UPDATE OF p`,[input.productId]);
   requireValue(product && product.enabled,'This ticket option is not available.',404);
   requireValue(product.festival_status==='PUBLISHED' && publicSalesOpen(),'Ticket sales are paused.');
+  // The admin's online-booking switches (master, daily, season): no new hold after a close.
+  await assertOnlineSalesOpen(c,[product.kind]);
   // The season switch never opens anything the global switch above keeps closed.
   if(seasonSaleBlocked(product.kind)) throw new AppError(409,SEASON_SALES_CLOSED,'SEASON_SALES_CLOSED');
   requireValue(product.version===input.version,'This price has changed. Please refresh your selection.');

@@ -7,6 +7,7 @@ import { AuditoriumSketch } from '@/components/AuditoriumMap';
 import { useCart, type CartItem } from '@/components/CartProvider';
 import { useLocale } from '@/components/LocaleProvider';
 import { FESTIVAL, FESTIVAL_BN } from '@/lib/brand';
+import OnlineBookingClosed from '@/components/OnlineBookingClosed';
 import { dateLocale, kindLabel, productDisplayName, zoneLabel, type MessageKey } from '@/lib/i18n';
 import MobileVerify from '@/components/MobileVerify';
 import { CheckoutLineError, createClientCheckout, createClientCheckoutOrder, payExistingOrder, prefillFromContact } from '@/lib/razorpay-checkout';
@@ -88,7 +89,7 @@ export default function CheckoutPage() {
     // Lines the server already knows cannot be bought start as unavailable (no Pay button).
     if (!running && !done) {
       setLines(cart.items.map((item) => (item.state && item.state !== 'SELLABLE'
-        ? { item, status: 'unavailable', message: t(item.state === 'SOLD_OUT' ? 'catalogue.soldOut' : 'catalogue.closed') }
+        ? { item, status: 'unavailable', message: t(item.state === 'SOLD_OUT' ? 'catalogue.soldOut' : item.closedReason === 'ONLINE_BOOKING_CLOSED' ? 'catalogue.onlineClosed' : 'catalogue.closed') }
         : { item, status: 'pending' })));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -260,6 +261,7 @@ export default function CheckoutPage() {
         <p className="eyebrow">{locale === 'bn' ? FESTIVAL_BN : FESTIVAL}</p>
         <h1 className="h2">{t('checkout.title')}</h1>
         <p className="muted">{t('checkout.intro')}</p>
+        <OnlineBookingClosed />
         <p className="banner" role="note"><strong>{t('terms.title')}.</strong> {t('checkout.pickup')}</p>
         <p className="banner banner--err" role="note">{t('checkout.noRefunds')}</p>
 

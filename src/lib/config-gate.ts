@@ -11,6 +11,7 @@ export const STAFF_API_PREFIXES = [
   '/api/auth/me',
   '/api/admin/',
   '/api/admission/', // gate scanning
+  '/api/handover/', // physical ticket handover (/gate): staff-only, independent of customer sales
   '/api/ops/',
   '/api/posters/', // admin-uploaded images
 ] as const;

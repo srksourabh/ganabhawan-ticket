@@ -36,6 +36,10 @@ export function useLiveStagingEnv() {
     // The organisation's copy of each ticket email is OFF here so existing tests count customer
     // emails only; it is tested in integration-ticket-email.test.ts.
     TICKET_COPY_EMAIL: 'off',
+    // Door QR admission ON here so the existing admission tests keep covering the preserved
+    // implementation; physical-ticket-only entry (the production default) is tested in
+    // integration-entry-policy.test.ts.
+    ENTRY_POLICY: 'digital-qr',
     RESEND_API_KEY: 're_integration',
     EMAIL_FROM: 'tickets@tickets.test',
     ALLOW_PUBLIC_SALES: 'true',
@@ -62,7 +66,7 @@ export function assertLoopbackDatabase() {
 
 export async function resetDatabase() {
   assertLoopbackDatabase();
-  await query(`TRUNCATE admissions, scan_requests, entitlements, physical_issues, credentials, tickets, refunds, payments,
+  await query(`TRUNCATE scan_handover_events, physical_handover_items, physical_handovers, operations_settings, admissions, scan_requests, entitlements, physical_issues, credentials, tickets, refunds, payments,
     payment_attempts, hold_allocations, booking_attempts, bookings, product_coverage, movements, pools, capacities, products,
     staff_scopes, devices, shows, festivals, sessions, otp_challenges, rate_limits, idempotency, jobs, reconciliation_cases,
     webhook_events, audit_events, notification_deliveries, users RESTART IDENTITY CASCADE`);

@@ -1,95 +1,77 @@
-import { test, expect } from '@playwright/test';
+/**
+ * The door (/gate/admission) under the festival's physical-ticket-only entry policy, end to end
+ * against the real server: real staff sign-in, the real /api/admission/scan, with a ticket bought
+ * through the real purchase code (live-mode payment, synthetic). Nothing is mocked.
+ *
+ * The server runs with its default configuration (ENTRY_POLICY unset = physical tickets only), so
+ * the customer QR must be refused at the door by the SERVER, not just hidden in the page. The
+ * preserved admission code itself (ENTRY_POLICY=digital-qr) is covered by the integration suites.
+ *
+ * It ADDS records (seed-e2e.ts), so it runs only against a server on a LOCAL database:
+ *   E2E_LOCAL_DATABASE=yes BASE_URL=http://localhost:3312 E2E_CLERK_PLACEHOLDER=1 npx playwright test tests/e2e/gate.spec.ts
+ * with the same DATABASE_URL, CREDENTIAL_KEY and RAZORPAY_KEY_ID (rzp_live_…) as the server.
+ */
+import { randomUUID } from 'node:crypto';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { GatePage } from './pages/GatePage';
+import { LOCAL_DATA_RUN, prepareContext, seedLocal, staffSignIn, type E2ESeed } from './support/local';
 
-test.describe('Ticket Checking Gate App (/gate)', () => {
-  test.beforeEach(async ({ page }) => {
-    // Mock catalogue to provide a stable show option
-    await page.route('**/api/catalogue', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          shows: [
-            {
-              id: 'show-2026-12-19',
-              title: 'Opening Play - Samatat Natyomela',
-              starts_at: '2026-12-19T18:00:00.000Z',
-            },
-          ],
-        }),
-      });
-    });
+test.describe.configure({ mode: 'serial' });
+test.skip(!LOCAL_DATA_RUN, 'Adds tickets and staff: set E2E_LOCAL_DATABASE=yes and a loopback BASE_URL for a server on a local database.');
+
+let seed: E2ESeed;
+let session: Awaited<ReturnType<BrowserContext['cookies']>> = [];
+test.beforeAll(async () => { seed = await seedLocal(); });
+test.beforeEach(async ({ context }) => { await prepareContext(context); });
+
+async function signedIn(page: Page) {
+  if (!session.length) session = await staffSignIn(page, 'gate', seed.scanner.email, seed.scanner.password);
+  else await page.context().addCookies(session);
+}
+
+/** A direct API request, exactly as a modified client or script would send it. */
+const doorScan = (page: Page, ticketToken: string) => page.request.post('/api/admission/scan', {
+  data: { requestId: randomUUID(), ticketToken, showId: seed.gateShow.id, gateId: 'gate-one', deviceId: 'gate-one' },
+});
+
+test.describe('Door entry is by physical ticket only (/gate/admission)', () => {
+  test('without a staff session the door page sends you to the gate login', async ({ page }) => {
+    await page.goto('/gate/admission');
+    await page.waitForURL(/\/gate\/login/);
+    await expect(page.locator('input[name="email"]')).toBeVisible();
   });
 
-  test('should display gate scanning interface with show selected', async ({ page }) => {
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-
-    await expect(gatePage.tokenInput).toBeVisible();
-    await expect(gatePage.scanButton).toBeVisible();
-    await expect(gatePage.cameraButton).toBeVisible();
+  test('a signed-in scanner sees "Entry by physical ticket only" and no QR scanner', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/gate/admission');
+    await expect(page.getByRole('heading', { name: 'Entry by physical ticket only' })).toBeVisible();
+    await expect(page.getByText('Customer QR codes are', { exact: false })).toBeVisible();
+    const gate = new GatePage(page);
+    await expect(gate.tokenInput).toHaveCount(0);
+    await expect(gate.scanButton).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Go to physical ticket handover' })).toHaveAttribute('href', '/gate');
   });
 
-  test('should successfully admit a valid ticket token on first scan', async ({ page }) => {
-    // Intercept scan endpoint to simulate valid admission
-    await page.route('**/api/admission/scan', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          result: 'ADMITTED',
-          receiptId: 'adm-receipt-12345',
-        }),
-      });
-    });
-
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-    await gatePage.scanToken('valid-crypto-ticket-token-001');
-
-    await gatePage.expectAdmitted();
-    await expect(page.locator('text=adm-receipt-12345')).toBeVisible();
-
-    // Click next guest resets the view
-    await gatePage.clickNext();
-    await expect(gatePage.tokenInput).toBeVisible();
+  test('the server refuses a genuine paid ticket QR sent straight to the admission API', async ({ page }) => {
+    await signedIn(page);
+    const res = await doorScan(page, seed.ticket.token);
+    expect(res.status()).toBe(423);
+    const body = await res.json();
+    expect(body.code).toBe('DIGITAL_ADMISSION_DISABLED');
+    expect(body.result).not.toBe('ADMITTED');
   });
 
-  test('should reject already used ticket with DENIED alert on duplicate scan', async ({ page }) => {
-    // Intercept scan endpoint to simulate already admitted ticket
-    await page.route('**/api/admission/scan', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          result: 'DENIED',
-          reason: 'Ticket already admitted for this show.',
-        }),
-      });
-    });
-
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-    await gatePage.scanToken('used-ticket-token-999');
-
-    await gatePage.expectDenied(/Ticket already admitted for this show/i);
+  test('a fabricated code is refused the same way (never admitted)', async ({ page }) => {
+    await signedIn(page);
+    const res = await doorScan(page, `fabricated-${seed.stamp}-not-a-ticket`);
+    expect(res.status()).toBe(423);
+    expect((await res.json()).result).not.toBe('ADMITTED');
   });
 
-  test('should handle unauthorized gatekeeper attempt (401/403)', async ({ page }) => {
-    await page.route('**/api/admission/scan', async (route) => {
-      await route.fulfill({
-        status: 403,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          error: 'Staff not authorized for this show, gate, or device.',
-        }),
-      });
-    });
-
-    const gatePage = new GatePage(page);
-    await gatePage.goto();
-    await gatePage.scanToken('ticket-token-test');
-
-    await gatePage.expectDenied(/Staff not authorized/i);
+  test('the handover desk tells staff that entry is by physical ticket only', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/gate');
+    await expect(page.getByText('Entry to the auditorium is by physical ticket only.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Programme admission (door scanning)' })).toHaveCount(0);
   });
 });

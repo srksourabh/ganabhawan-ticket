@@ -169,6 +169,8 @@ export async function createCheckout(user: User, rawLines: unknown, key: string)
 
 /** Names the failing cart line (label in the message, productId for the client to act on). */
 function lineError(error: unknown, label: string, productId: string) {
+  // "Online booking closed" concerns the whole store, so it is shown as is (no line label).
+  if (error instanceof AppError && error.code === 'ONLINE_BOOKING_CLOSED') return new AppError(error.status, error.message, error.code, productId);
   if (error instanceof AppError) return new AppError(error.status, `${label}: ${error.message}`, error.code, productId);
   return error;
 }

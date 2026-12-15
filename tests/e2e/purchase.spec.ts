@@ -1,159 +1,70 @@
-import { test, expect } from '@playwright/test';
+/**
+ * Buying a ticket as a guest, end to end against the real server: the real product page, the
+ * browser cart, guest checkout (/api/auth/guest), the server-priced cart checkout, the payment
+ * order and its confirmation, and the thank-you page. Nothing is mocked; the server's
+ * DEVELOPMENT payment adapter stands in for Razorpay (a local server never takes real money,
+ * and the resulting booking is an internal test booking that the door and desk refuse).
+ *
+ * It CREATES bookings, so it runs only against a server on a LOCAL database:
+ *   E2E_LOCAL_DATABASE=yes BASE_URL=http://localhost:3312 E2E_CLERK_PLACEHOLDER=1 npx playwright test tests/e2e/purchase.spec.ts
+ * (server: APP_MODE=development, PAYMENT_PROVIDER=development, localhost APP_URL, local database).
+ */
+import { expect, test } from '@playwright/test';
 import { BookingPage } from './pages/BookingPage';
 import { CartPage } from './pages/CartPage';
+import { LOCAL_DATA_RUN, prepareContext, seedLocal, type E2ESeed } from './support/local';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(!LOCAL_DATA_RUN, 'Creates bookings: set E2E_LOCAL_DATABASE=yes and a loopback BASE_URL for a server on a local database.');
+
+let seed: E2ESeed;
+test.beforeAll(async () => { seed = await seedLocal(); });
+test.beforeEach(async ({ context }) => { await prepareContext(context); });
+
+const buyer = () => ({ name: 'Sourav Kumar', email: `buyer-${seed.stamp}@example.test`, phone: '9876543210' });
 
 test.describe('Ticket Purchase & Checkout Flow', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.context().addCookies([
-      { name: 'samatat-locale', value: 'en', domain: 'localhost', path: '/' },
-    ]);
+  test('select a ticket, enter buyer details and add it to the cart', async ({ page }) => {
+    const booking = new BookingPage(page);
+    await booking.goto(seed.saleProduct.id);
+    await expect(page.locator('.book-plan__show')).toContainText(seed.saleProduct.showTitle);
+    const b = buyer();
+    await booking.fillBuyerDetails(b.name, b.email, b.phone, 2);
+    await booking.addToCart();
+    await expect(booking.successBanner).toBeVisible();
+    await expect(booking.reserveButton).toBeVisible();
 
-    // Mock catalogue API
-    await page.route('**/api/catalogue', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          products: [
-            {
-              id: 'prod-premier-day1',
-              name: 'Premier Section',
-              name_bn: 'প্ৰিমিয়াৰ শাখা',
-              category: 'Premier',
-              kind: 'DAILY',
-              price: 30000,
-              version: 1,
-              coverage: [
-                {
-                  title: 'Opening Play',
-                  title_bn: 'উদ্বোধনী নাটক',
-                  starts_at: '2026-12-19T18:00:00.000Z',
-                },
-              ],
-            },
-          ],
-        }),
-      });
-    });
-
-    // Mock booking-attempts API
-    await page.route('**/api/booking-attempts', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ id: 'att-12345' }),
-      });
-    });
+    const cart = new CartPage(page);
+    await booking.reserveButton.click();
+    await page.waitForURL('**/cart');
+    await expect(cart.cartItems).toHaveCount(1);
+    await expect(cart.cartItems.first()).toContainText(seed.saleProduct.showTitle);
+    await expect(cart.totalDisplay).toContainText(`₹${((seed.saleProduct.price * 2) / 100).toLocaleString('en-IN')}`);
   });
 
-  test('should allow selecting ticket, entering buyer details, and adding to cart', async ({ page }) => {
-    const bookingPage = new BookingPage(page);
-    await bookingPage.goto('prod-premier-day1');
+  test('check out the cart as a guest and pay: the server confirms and shows the thank-you page', async ({ page }) => {
+    const booking = new BookingPage(page);
+    await booking.goto(seed.saleProduct.id);
+    const b = buyer();
+    await booking.fillBuyerDetails(b.name, b.email, b.phone, 1);
+    await booking.addToCart();
+    await booking.reserveButton.click();
+    await page.waitForURL('**/cart');
+    await new CartPage(page).proceedToCheckout();
 
-    await bookingPage.fillBuyerDetails('Sourav Kumar', '9876543210', 2);
-    await bookingPage.addToCart();
+    await expect(page.locator('article', { hasText: seed.saleProduct.showTitle })).toBeVisible();
+    await page.locator('input[name="buyerName"]').fill(b.name);
+    const email = page.locator('input[name="buyerEmail"]');
+    if (await email.isEditable()) await email.fill(b.email);
+    await page.locator('input[name="buyerPhone"]').fill(b.phone);
+    const pay = page.locator('form button[type="submit"].btn--primary');
+    await expect(pay).toContainText(/Pay|পেমেন্ট/);
+    await pay.click();
 
-    await expect(bookingPage.successBanner).toBeVisible();
-    await expect(bookingPage.reserveButton).toBeVisible();
-  });
-
-  test('should navigate to cart and checkout successfully with simulated order and payment', async ({ page }) => {
-    // Mock user auth
-    await page.route('**/api/auth/me', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          contact: '9876543210',
-          name: 'Sourav Kumar',
-          role: 'customer',
-        }),
-      });
-    });
-
-    // Mock holds API
-    await page.route('**/api/holds', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          id: 'booking-999',
-          reference: 'SAM-2026-999',
-          total: 60000,
-          currency: 'INR',
-          unit_price: 30000,
-          quantity: 2,
-          expires_at: new Date(Date.now() + 600000).toISOString(),
-        }),
-      });
-    });
-
-    // Mock cart checkout (one checkout for the whole cart)
-    await page.route('**/api/checkouts', async (route) => {
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({ id: 'checkout-999', reference: 'GC-999', total: 60000, status: 'HELD', bookings: [] }),
-      });
-    });
-
-    // Mock payment order
-    await page.route('**/api/payments/order', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          provider: 'development',
-          orderId: 'dev-order-999',
-          amount: 60000,
-          currency: 'INR',
-        }),
-      });
-    });
-
-    // Mock payment confirm
-    await page.route('**/api/payments/confirm', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        // Shape of the real /api/payments/confirm response: the booking row with its status.
-        body: JSON.stringify({
-          id: 'booking-999',
-          status: 'CONFIRMED',
-          confirmed: true,
-          bookingId: 'booking-999',
-          reference: 'SAM-2026-999',
-        }),
-      });
-    });
-
-    const cartPage = new CartPage(page);
-    await cartPage.seedCart([
-      {
-        productId: 'prod-premier-day1',
-        name: 'Premier Section',
-        category: 'Premier',
-        kind: 'DAILY',
-        showTitle: 'Opening Play',
-        startsAt: '2026-12-19T18:00:00.000Z',
-        unitPrice: 30000,
-        version: 1,
-        quantity: 2,
-      },
-    ]);
-
-    await page.goto('/cart/checkout');
-    await page.waitForLoadState('domcontentloaded');
-
-    // Confirm line is listed
-    await expect(page.locator('article.card')).toBeVisible();
-
-    // Trigger checkout button
-    const payBtn = page.locator('button.btn--primary', { hasText: /Pay|পেমেন্ট/i });
-    await expect(payBtn).toBeVisible();
-    await payBtn.click();
-
-    // Verification of confirmation redirect
-    await page.waitForURL('**/tickets**', { timeout: 15000 });
+    await page.waitForURL(/\/thank-you\?checkout=/, { timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible();
+    // The paid line left the cart.
+    await page.goto('/cart');
+    await expect(new CartPage(page).emptyNotice).toBeVisible();
   });
 });

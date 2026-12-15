@@ -67,3 +67,36 @@ export function expectedText(value: { en: string; bn: string } | undefined, lang
   const other = lang === 'en' ? 'bn' : 'en';
   return value[lang]?.trim() ? value[lang] : value[other] ?? '';
 }
+
+/** What seed-e2e.ts created for one spec file (synthetic, local database only). */
+export type E2ESeed = {
+  stamp: string;
+  scanner: { email: string; password: string };
+  gateShow: { id: string; title: string };
+  saleProduct: { id: string; showTitle: string; price: number };
+  ticket: { id: string; bookingId: string; token: string };
+};
+
+/**
+ * Runs tests/e2e/support/seed-e2e.ts in a separate Node process (the app's own purchase code with
+ * the Razorpay stand-in) and returns what it made. Only for LOCAL_DATA_RUN; the script refuses a
+ * non-loopback DATABASE_URL by itself as well. The environment must match the server's
+ * (DATABASE_URL, CREDENTIAL_KEY, RAZORPAY_KEY_ID): start both from the same shell settings.
+ */
+export async function seedLocal(): Promise<E2ESeed> {
+  const { execFileSync } = await import('node:child_process');
+  const { resolve } = await import('node:path');
+  const root = process.cwd(); // Playwright runs from the repository root
+  const out = execFileSync(process.execPath, [resolve(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), resolve(root, 'tests', 'e2e', 'support', 'seed-e2e.ts')], { cwd: root, env: process.env, encoding: 'utf8', timeout: 180_000 });
+  return JSON.parse(out.trim().split('\n').pop()!) as E2ESeed;
+}
+
+/** Staff sign-in through the real form (password sign-in is rate limited: reuse the cookie). */
+export async function staffSignIn(page: Page, portal: 'gate' | 'admin', email: string, password: string) {
+  await page.goto(`/${portal}/login`);
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill(password);
+  await page.locator('form button[type="submit"]').click();
+  await page.waitForURL((url) => !url.pathname.endsWith('/login'), { timeout: 60_000 });
+  return (await page.context().cookies()).filter((c) => c.name === 'festival_session');
+}

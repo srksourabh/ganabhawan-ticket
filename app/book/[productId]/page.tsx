@@ -11,6 +11,7 @@ import { dateLocale, kindLabel, localized, productDisplayName, zoneLabel } from 
 import type { SeasonPricing } from '@/lib/pricing';
 import SeasonPrice from '@/components/SeasonPrice';
 import { createClientPaymentOrder, payExistingOrder, prefillFromContact, type RazorpayOrder } from '@/lib/razorpay-checkout';
+import { ClosureNotice } from '@/components/OnlineBookingClosed';
 
 const money = (paise: number, locale: string) => `₹${(paise / 100).toLocaleString(locale)}`;
 
@@ -37,6 +38,8 @@ type CatalogueProduct = {
   coverage?: Coverage[];
   /** Server-decided (availability.ts). */
   state?: 'SELLABLE' | 'SOLD_OUT' | 'CLOSED';
+  /** An administrator closed online booking (Booking Sales Management or the programme's sales switch). */
+  closedReason?: 'ONLINE_BOOKING_CLOSED';
   available?: number;
   /** All Together only, server-computed (pricing.ts). */
   pricing?: SeasonPricing;
@@ -361,9 +364,9 @@ function BookPageInner() {
                   {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
               </label>
-              {product && product.state && product.state !== 'SELLABLE' && (
-                <p role="alert" className="banner banner--err">{product.state === 'CLOSED' ? t('catalogue.closed') : t('catalogue.soldOut')}</p>
-              )}
+              {product && product.state && product.state !== 'SELLABLE' && (product.closedReason === 'ONLINE_BOOKING_CLOSED'
+                ? <ClosureNotice />
+                : <p role="alert" className="banner banner--err">{product.state === 'CLOSED' ? t('catalogue.closed') : t('catalogue.soldOut')}</p>)}
               {error && <p role="alert" className="banner banner--err">{error}</p>}
               {added && <p className="banner banner--ok" role="status">{t('book.added')}</p>}
               <p className="muted"><strong>{t('terms.title')}.</strong> {t('checkout.pickup')}</p>

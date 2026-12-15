@@ -32,8 +32,11 @@ test('a stalled Neon HTTP query fails after the timeout and is not sent twice', 
   globalThis.fetch = stalledFetch(() => { calls += 1; });
   const started = Date.now();
   await assert.rejects(query('UPDATE jobs SET attempts = attempts + 1'), (error: Error) => {
-    const cause = (error as { sourceError?: Error }).sourceError ?? error;
-    assert.equal(cause.name, 'TimeoutError');
+    // A 503 whose outcome is unknown (the statement may have run), keeping the original timeout.
+    assert.equal((error as { status?: number }).status, 503);
+    assert.equal((error as { code?: string }).code, 'OUTCOME_UNKNOWN');
+    const original = (error as { cause?: Error }).cause as Error & { sourceError?: Error };
+    assert.equal((original.sourceError ?? original).name, 'TimeoutError');
     return true;
   });
   const elapsed = Date.now() - started;
@@ -47,6 +50,10 @@ test('other fetch errors are retried as before (3 attempts)', { timeout: 10_000 
     calls += 1;
     throw new TypeError('fetch failed');
   }) as typeof fetch;
-  await assert.rejects(query('SELECT 1'), /fetch failed/);
+  await assert.rejects(query('SELECT 1'), (error: Error) => {
+    assert.equal((error as { code?: string }).code, 'DB_UNAVAILABLE');
+    assert.match(String(((error as { cause?: Error }).cause as Error)?.message), /fetch failed/);
+    return true;
+  });
   assert.equal(calls, 3);
 });

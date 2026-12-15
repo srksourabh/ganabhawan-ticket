@@ -13,6 +13,7 @@ import SeasonPrice from '@/components/SeasonPrice';
 import { performanceStatus, STATUS_KEY } from '@/lib/performance-status';
 import ProgrammeDetails, { ProgrammeTitleCard } from '@/components/ProgrammeDetails';
 import { pickLocalized } from '@/lib/programme-content';
+import OnlineBookingClosed, { type SalesControls } from '@/components/OnlineBookingClosed';
 
 type Show = {
   id: string; title: string; title_bn: string; troupe: string; synopsis: string; synopsis_bn: string; starts_at: string; genre: string; artwork?: string;
@@ -31,6 +32,8 @@ type Product = {
   coverage: { id: string; title: string; starts_at: string }[];
   /** Server-decided (availability.ts): only SELLABLE can be added to the cart. */
   state?: 'SELLABLE' | 'SOLD_OUT' | 'CLOSED';
+  /** Set when an administrator closed online booking (Booking Sales Management or the programme's sales switch). */
+  closedReason?: 'ONLINE_BOOKING_CLOSED';
   /** All Together only, server-computed (pricing.ts): the shared per-programme price × programmes. */
   pricing?: SeasonPricing;
   /** Daily only: the zone's online seats (performance-card status tag). */
@@ -58,7 +61,7 @@ export default function CataloguePage() {
   const cart = useCart();
   const { locale, t } = useLocale();
   const dl = dateLocale(locale);
-  const [data, setData] = useState<{ shows: Show[]; products: Product[]; festival?: { name: string; name_bn?: string; venue: string; theater_photo?: string } }>();
+  const [data, setData] = useState<{ shows: Show[]; products: Product[]; festival?: { name: string; name_bn?: string; venue: string; theater_photo?: string }; salesControls?: SalesControls }>();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ title: string; description: string; kind: string; showId?: string; productId?: string }[]>([]);
   const [error, setError] = useState('');
@@ -207,6 +210,7 @@ export default function CataloguePage() {
         price: product?.price ?? 0,
         available: product?.state === 'SELLABLE' ? product.available : 0,
         closed: product?.state === 'CLOSED',
+        onlineClosed: product?.closedReason === 'ONLINE_BOOKING_CLOSED',
         seasonPrice: season?.price ?? null,
         seasonAvailable: season?.available ?? null,
       };
@@ -291,6 +295,7 @@ export default function CataloguePage() {
         <p className="catalogue-page__lede">
           {t('catalogue.intro', { festival: festivalName, venue })}
         </p>
+        {data && <OnlineBookingClosed controls={data.salesControls ?? null} />}
 
         <div className="catalogue-page__search-wrap">
           <span className="catalogue-search-icon" aria-hidden="true">🔍</span>
@@ -470,6 +475,7 @@ export default function CataloguePage() {
               <Ticket className="seats__icon" aria-hidden="true" />
               <h3 id="seats-title" className="seats__title">{t('catalogue.seatsTitle')}</h3>
               <p className="seats__hint">{t('catalogue.seatsHint')}</p>
+              {data?.salesControls?.onlineBookingOpen && <OnlineBookingClosed controls={data.salesControls} scope="daily" />}
             </header>
             <div className="seats__body">
               <div className="seats__map">
@@ -511,11 +517,11 @@ export default function CataloguePage() {
                           <strong>{money(zone.price, dl)}</strong>
                         </p>
                         <span className={`zone-card__badge zone-card__badge--${state} zone-row__badge`}>
-                          {closed ? t('catalogue.closed') : zone.available > 0 ? t('map.available', { count: zone.available }) : t('map.soldOut')}
+                          {closed ? t(zone.onlineClosed ? 'catalogue.onlineClosed' : 'catalogue.closed') : zone.available > 0 ? t('map.available', { count: zone.available }) : t('map.soldOut')}
                         </span>
                         <div className="pick__actions zone-row__action">
                           <button type="button" className="btn btn--primary btn--sm" disabled={closed || zone.available <= 0 || !zone.productId} onClick={() => handleAddDaily(zone)}>
-                            {closed ? t('catalogue.closed') : zone.available > 0 ? t('catalogue.addDaily') : t('catalogue.soldOut')}
+                            {closed ? t(zone.onlineClosed ? 'catalogue.onlineClosed' : 'catalogue.closed') : zone.available > 0 ? t('catalogue.addDaily') : t('catalogue.soldOut')}
                           </button>
                         </div>
                       </li>
@@ -541,6 +547,7 @@ export default function CataloguePage() {
               <p className="season-panel__badge">{t('catalogue.season')}</p>
               <h3 id="season-title">{t('catalogue.seasonTitle')}</h3>
               <p className="muted">{t('catalogue.seasonHint')}</p>
+              {data?.salesControls?.onlineBookingOpen && <OnlineBookingClosed controls={data.salesControls} scope="season" />}
             </div>
             <div className="season-panel__body">
               <figure className="season-panel__plan">
@@ -555,6 +562,7 @@ export default function CataloguePage() {
                 {seasonLines.map((line) => {
                   // Server-decided (availability.ts): CLOSED when any covered performance can no longer be sold.
                   const seasonClosed = line.product?.state === 'CLOSED';
+                  const closedLabel = t(line.product?.closedReason === 'ONLINE_BOOKING_CLOSED' ? 'catalogue.onlineClosed' : 'catalogue.closed');
                   const available = line.product?.state === 'SELLABLE' ? line.product.available : 0;
                   const closed = seasonClosed || available <= 0 || !line.product;
                   const state = seasonClosed ? 'closed' : available > 0 ? 'available' : 'sold-out';
@@ -567,11 +575,11 @@ export default function CataloguePage() {
                       {line.product && <SeasonPrice price={line.product.price} pricing={line.product.pricing} />}
                       <div className="season-card__foot">
                         <span className={`zone-card__badge zone-card__badge--${state}`}>
-                          {seasonClosed ? t('catalogue.closed') : available > 0 ? t('map.available', { count: available }) : t('map.soldOut')}
+                          {seasonClosed ? closedLabel : available > 0 ? t('map.available', { count: available }) : t('map.soldOut')}
                         </span>
                         <div className="pick__actions">
                           <button type="button" className="btn btn--gold btn--sm" disabled={closed} onClick={() => handleAddSeasonFor(line.category)}>
-                            {seasonClosed ? t('catalogue.closed') : available > 0 ? t('catalogue.addSeason') : t('catalogue.soldOut')}
+                            {seasonClosed ? closedLabel : available > 0 ? t('catalogue.addSeason') : t('catalogue.soldOut')}
                           </button>
                         </div>
                       </div>

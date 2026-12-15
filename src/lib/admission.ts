@@ -1,21 +1,35 @@
 import { transaction } from './db';
-import { requireValue } from './errors';
+import { AppError, requireValue } from './errors';
 import { hash } from './security';
 import { audit } from './audit';
 import type { User } from './types';
 import type { Client } from './db';
-import { bookingPaymentMode, isTestPaymentInLiveMode } from './payment-mode';
+import { entryPolicy, paymentMode } from './env';
+import { loadTicketFacts, ticketInvalidity, type InvalidCode } from './ticket-eligibility';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Reason codes stored with every scan for reporting (the customer-facing result is unchanged). */
-export type ScanCode = 'ADMITTED' | 'DUPLICATE' | 'NOT_SCOPED' | 'DEVICE_REVOKED' | 'SHOW_NOT_OPEN' | 'OUTSIDE_WINDOW' | 'UNKNOWN_CREDENTIAL' | 'TICKET_INACTIVE' | 'WRONG_SHOW' | 'TEST_PAYMENT';
+export type ScanCode = 'ADMITTED' | 'DUPLICATE' | 'NOT_SCOPED' | 'DEVICE_REVOKED' | 'SHOW_NOT_OPEN' | 'OUTSIDE_WINDOW' | 'UNKNOWN_CREDENTIAL' | 'TICKET_INACTIVE' | 'WRONG_SHOW' | 'TEST_PAYMENT' | 'BOOKING_INACTIVE' | 'PAYMENT_UNVERIFIED';
+
+/** Admission's answer for a ticket that is not genuine and valid (ticket-eligibility.ts, shared with physical handover). */
+const INVALID_AT_DOOR: Record<InvalidCode, { code: ScanCode; reason: string }> = {
+  BOOKING_CANCELLED: { code: 'BOOKING_INACTIVE', reason: 'This booking was cancelled or refunded: not valid for entry.' },
+  BOOKING_REFUNDED: { code: 'BOOKING_INACTIVE', reason: 'This booking was cancelled or refunded: not valid for entry.' },
+  PAYMENT_PENDING: { code: 'BOOKING_INACTIVE', reason: 'Payment for this booking is not complete: not valid for entry.' },
+  TICKET_REVOKED: { code: 'TICKET_INACTIVE', reason: 'This ticket has been cancelled: not valid for entry.' },
+  PAYMENT_NOT_CAPTURED: { code: 'PAYMENT_UNVERIFIED', reason: 'No completed payment for this booking: not valid for entry. Ask the administrator.' },
+  DEVELOPMENT_PAYMENT: { code: 'PAYMENT_UNVERIFIED', reason: 'Internal test booking (no real payment): not valid for entry.' },
+  TEST_PAYMENT: { code: 'TEST_PAYMENT', reason: 'Test ticket (paid in Razorpay test mode): not valid for entry.' },
+  UNKNOWN_PAYMENT_MODE: { code: 'PAYMENT_UNVERIFIED', reason: 'Payment needs administrator verification: not valid for entry yet.' },
+  PAYMENT_MODE_MISMATCH: { code: 'PAYMENT_UNVERIFIED', reason: 'This payment belongs to a different payment environment: not valid for entry. Ask the administrator.' },
+};
 
 /** One row per scan request: who, where, which ticket and show, and the outcome. */
 async function logScan(c: Client, staff: User, input: AdmitInput, digest: string, result: AdmitResult, code: ScanCode, ticketId: string | null = null) {
   await c.query(
     'INSERT INTO scan_requests(id,actor_id,input_digest,result,show_id,gate,device_id,ticket_id,outcome,code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-    [input.requestId, staff.id, digest, JSON.stringify(result), UUID.test(input.showId) ? input.showId : null,
+    [input.requestId, staff.id, digest, JSON.stringify(result), UUID.test(input.showId) ? input.showId.toLowerCase() : null,
       input.gateId || null, input.deviceId || null, ticketId, result.result, code],
   );
 }
@@ -36,6 +50,9 @@ export interface AdmitResult {
 
 const SCANNER_ROLES = ['scanner', 'supervisor', 'owner'] as const;
 
+export const DIGITAL_ADMISSION_DISABLED_TEXT =
+  'Entry is by physical ticket only. The customer QR code is not accepted at the door: admit customers with their physical ticket, and send anyone without one to the ticket handover desk.';
+
 export function entryAllowed(nowMs: number, startsAtIso: string, entryBefore: number, entryAfter: number) {
   const start = new Date(startsAtIso).getTime();
   if (Number.isNaN(start)) return false;
@@ -50,16 +67,33 @@ export async function admit(staff: User, input: AdmitInput): Promise<AdmitResult
     'You do not have permission to scan tickets.',
     403,
   );
+  // Physical-ticket-only operation (the default): the customer QR is for collecting physical
+  // tickets at the handover desk, never a way in. Refused before anything is read or written, for
+  // every caller including the owner; the admission code below is kept for a future digital entry.
+  if (entryPolicy() !== 'DIGITAL_QR') {
+    throw new AppError(423, DIGITAL_ADMISSION_DISABLED_TEXT, 'DIGITAL_ADMISSION_DISABLED');
+  }
+  // Malformed input is a 400, never a database error (500).
+  requireValue(typeof input.requestId === 'string' && UUID.test(input.requestId), 'Invalid request id.', 400);
+  requireValue(typeof input.showId === 'string' && UUID.test(input.showId), 'Choose a performance.', 400);
+  requireValue(typeof input.ticketToken === 'string' && input.ticketToken.length > 0 && input.ticketToken.length <= 512, 'Scan a ticket QR code.', 400);
 
   return transaction(async (c) => {
-    // Idempotency: if requestId already processed, return prior result
-    const prior = await c.query<{ result: Record<string, unknown> }>(
-      'SELECT result FROM scan_requests WHERE id=$1',
+    // Concurrent requests with the same id (double tap, retry): one at a time, so the second replays.
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['scan-request:' + input.requestId]);
+    // Idempotency: a request id already processed returns its prior result, but ONLY for the same
+    // staff member, ticket, show, gate and device. Reusing the id for anything else is refused
+    // (it must never replay an unrelated "ADMITTED").
+    const prior = await c.query<{ result: Record<string, unknown>; actor_id: string; input_digest: string; show_id: string | null; gate: string | null; device_id: string | null }>(
+      'SELECT result, actor_id, input_digest, show_id, gate, device_id FROM scan_requests WHERE id=$1',
       [input.requestId],
     );
     if (prior.rows[0]) {
-      const r = prior.rows[0].result as unknown as AdmitResult;
-      return r;
+      const p = prior.rows[0];
+      const same = p.actor_id === staff.id && p.input_digest === hash(input.ticketToken) && (p.show_id ?? '') === input.showId.toLowerCase()
+        && (p.gate ?? '') === (input.gateId || '') && (p.device_id ?? '') === (input.deviceId || '');
+      if (!same) throw new AppError(409, 'This scan request id was already used for a different scan. Scan again.', 'IDEMPOTENCY_KEY_REUSED');
+      return p.result as unknown as AdmitResult;
     }
 
     // Validate staff scope for this show + gate + device (owner bypasses)
@@ -155,11 +189,16 @@ export async function admit(staff: User, input: AdmitInput): Promise<AdmitResult
       return result;
     }
 
-    // A ticket paid with Razorpay TEST credentials (no real money) never admits anyone once the
-    // server runs LIVE. While testing (server in test mode) it scans normally.
-    if (isTestPaymentInLiveMode(await bookingPaymentMode(ticket.rows[0].booking_id, c))) {
-      const result: AdmitResult = { result: 'DENIED', reason: 'Test ticket (paid in Razorpay test mode): not valid for entry.' };
-      await logScan(c, staff, input, tokenDigest, result, 'TEST_PAYMENT', ticket_id);
+    // Only a genuine, valid ticket admits: the SAME rule physical handover applies
+    // (ticket-eligibility.ts). A cancelled, refunded, pending, development-payment, Razorpay
+    // test-mode (on a live server) or unverified-payment booking never admits, even if its QR
+    // credential was left active.
+    const facts = await loadTicketFacts(c, ticket_id);
+    const invalid = facts ? ticketInvalidity(facts, paymentMode()) : 'BOOKING_CANCELLED';
+    if (invalid) {
+      const { code, reason } = INVALID_AT_DOOR[invalid];
+      const result: AdmitResult = { result: 'DENIED', reason };
+      await logScan(c, staff, input, tokenDigest, result, code, ticket_id);
       return result;
     }
 

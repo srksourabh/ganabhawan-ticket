@@ -23,7 +23,7 @@ export class GatePage {
     await this.page.context().addCookies([
       { name: 'samatat-locale', value: 'en', domain: 'localhost', path: '/' },
     ]);
-    await this.page.goto('/gate');
+    await this.page.goto('/gate/admission');
     await this.page.waitForLoadState('domcontentloaded');
   }
 

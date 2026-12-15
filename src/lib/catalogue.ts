@@ -9,18 +9,21 @@ import { ZONES, zoneTemplate, type Zone } from './inventory-admin';
 import { ADMIN_POLICY } from './admin-policy';
 import { applyProgrammeInclusion, inclusionStates } from './programme-inclusion';
 import { assertDailyPriceShared, assertSeasonFinalPrice, loadZonePrices, seasonPricing, seasonProductPricing, type PricingZone } from './pricing';
+import { loadOperationsSettings, onlineSalesAllowed, publicSalesControls } from './operations-settings';
 import { TITLE_MAX, emptyProgrammeContent, hasProgrammeContent, mergeProgrammeContent, normalizeProgrammeContent, plainText, singleLine } from './programme-content';
 export async function catalogue() {
  const festival=(await query<Festival>('SELECT * FROM festivals ORDER BY created_at LIMIT 1'))[0];
- if(!festival) return {festival:null,shows:[],products:[],development:developmentAdaptersAllowed()};
+ // The admin's online-booking switches (Booking Sales Management), so pages can explain a closure.
+ const salesControls=publicSalesControls(await loadOperationsSettings());
+ if(!festival) return {festival:null,shows:[],products:[],development:developmentAdaptersAllowed(),salesControls};
  if(festival.status!=='PUBLISHED') {
-  return {festival,shows:[],products:[],development:developmentAdaptersAllowed()};
+  return {festival,shows:[],products:[],development:developmentAdaptersAllowed(),salesControls};
  }
  // Bilingual programme content (programme-content.ts) is read straight from the row on every
  // request, normalised and its synopsis sanitized again, so an admin's save shows on the next load.
  const shows=(await query<Show>("SELECT * FROM shows WHERE festival_id=$1 AND status='PUBLISHED' AND ends_at>now() ORDER BY starts_at",[festival.id]))
   .map(s=>({...s,programme_content:normalizeProgrammeContent(s.programme_content)}));
- return {festival,shows,products:await publicProducts(festival.id),development:developmentAdaptersAllowed()};
+ return {festival,shows,products:await publicProducts(festival.id),development:developmentAdaptersAllowed(),salesControls};
 }
 type CoverageRow = Record<string, unknown> & CoveredPerformance & { product_id: string; show_id: string; title: string; title_bn: string; ends_at: string; cap_used: number };
 /**
@@ -40,6 +43,7 @@ export async function publicProducts(festivalId: string, nowMs = Date.now()) {
   WHERE p.festival_id=$1 AND (p.enabled=true OR p.kind='DAILY') ORDER BY p.price, p.id, s.starts_at`,[festivalId]);
  // One shared per-programme price per zone: the All together original total and discount (pricing.ts).
  const zonePrices=await loadZonePrices(festivalId);
+ const settings=await loadOperationsSettings();
  const byProduct=new Map<string,CoverageRow[]>();
  for(const row of rows) byProduct.set(row.product_id,[...(byProduct.get(row.product_id)??[]),row]);
  const products:Product[]=[];
@@ -53,13 +57,15 @@ export async function publicProducts(festivalId: string, nowMs = Date.now()) {
    ? seasonPricing({perProgrammePrice:zone?.price??null,programmeCount:coverage.filter(s=>s.status!=='CANCELLED').length,finalPrice:Number(first.price),configured:zone?.configured??false})
    : null;
   // A final price above the original total is never offered (placeHold refuses it too).
-  const {state,available}=!first.enabled||pricing?.blocked?{state:'CLOSED' as const,available:0}:productSellState(kind,coverage,first.cap===null?null:Number(first.cap),Number(first.cap_used),nowMs,undefined,saleWindow(kind,{booking_opens_at:first.booking_opens_at,season_closes_at:first.season_closes_at}));
+  // Closed by an admin (Booking Sales Management, or a programme's "On sale" off): "Online booking closed".
+  const adminClosed=!first.enabled||!onlineSalesAllowed(settings,kind);
+  const {state,available}=adminClosed||pricing?.blocked?{state:'CLOSED' as const,available:0}:productSellState(kind,coverage,first.cap===null?null:Number(first.cap),Number(first.cap_used),nowMs,undefined,saleWindow(kind,{booking_opens_at:first.booking_opens_at,season_closes_at:first.season_closes_at}));
   const product:Record<string,unknown>={};
   for(const [key,value] of Object.entries(first)) {
    if(!['product_id','show_id','title','title_bn','starts_at','ends_at','status','allocation','held','committed','cap_used','sales_closes_at','booking_opens_at','season_closes_at'].includes(key)) product[key]=value;
   }
   // Daily: the zone's online seats (one pool), for the performance-card status tag (performance-status.ts).
-  products.push({...(product as unknown as Product),available,state,...(pricing?{pricing}:{}),...(kind==='DAILY'?{capacity:Number(first.allocation)}:{}),
+  products.push({...(product as unknown as Product),available,state,...(adminClosed?{closedReason:'ONLINE_BOOKING_CLOSED' as const}:{}),...(pricing?{pricing}:{}),...(kind==='DAILY'?{capacity:Number(first.allocation)}:{}),
    coverage:visible.map(s=>({id:s.show_id,title:s.title,title_bn:s.title_bn,starts_at:new Date(s.starts_at).toISOString(),status:s.status}) as unknown as Show)});
  }
  return products;
