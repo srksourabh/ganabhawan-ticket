@@ -1,8 +1,9 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import type { LogRow } from '@/lib/handover-log';
+import type { LogRow, PrintReport } from '@/lib/handover-log';
 import { EVENT_LABEL, STATUS_BADGE, api, ist, zoneName } from './format';
+import HandoverPrint from './HandoverPrint';
 
 type Page = { rows: LogRow[]; total: number; page: number; pageSize: number; pages: number };
 type Summary = Record<string, number | boolean>;
@@ -22,7 +23,8 @@ const COLUMNS: { key: string; label: string; sort?: string }[] = [
 /**
  * The central scan & handover log with summary cards, filters on every field, server-side sorting
  * and paging, manual and periodic refresh. Used by the scanner's Handover Dashboard and by the
- * admin "Scan & Handover Logs" (which adds CSV export).
+ * admin "Scan & Handover Logs" (which adds CSV export). Both can print every record matching the
+ * filters (Print Logs → the browser's print dialog, or Save as PDF).
  */
 export default function HandoverLog({ mode, initialHandover = '', refreshSeconds = 30 }: { mode: 'scanner' | 'admin'; initialHandover?: string; refreshSeconds?: number }) {
   const [draft, setDraft] = useState<Record<string, string>>({ ...EMPTY, handover: initialHandover });
@@ -38,6 +40,8 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
   const [auto, setAuto] = useState(true);
   const [updated, setUpdated] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [printing, setPrinting] = useState<PrintReport | null>(null);
+  const [printBusy, setPrintBusy] = useState(false);
   const inflight = useRef(0);
 
   useEffect(() => {
@@ -84,6 +88,16 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
   const toggleRow = (id: string) => setOpen((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const exportUrl = (level: 'events' | 'items') => { const p = queryString(); p.delete('page'); p.delete('pageSize'); p.set('level', level); return `/api/admin/handover-logs/export?${p}`; };
   const active = Object.values(filters).filter((v) => v.trim()).length + (mine ? 1 : 0);
+  // Every record matching the applied filters (all pages), from the server; the page on screen is not used.
+  const printLogs = async () => {
+    setPrintBusy(true);
+    const p = queryString(); p.delete('page'); p.delete('pageSize');
+    const res = await api<PrintReport>(`/api/handover/print?${p}`, { timeoutMs: 60000 });
+    setPrintBusy(false);
+    if (res.ok) { setError(''); setPrinting(res.body); }
+    else setError('network' in res && res.network ? 'Connection interrupted. The report could not be prepared; please try again.' : res.body.error || 'The report could not be prepared.');
+  };
+  const donePrinting = useCallback(() => setPrinting(null), []);
 
   const cards = summary ? [
     ['Total QR scans', summary.qrScans], ['Successful lookups', summary.successfulLookups], ['Email lookups', summary.emailLookups],
@@ -145,6 +159,10 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
           <button type="button" className="btn btn--ghost btn--sm" onClick={clear}>Clear</button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => { void load(); }} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
           <label className="field--check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-refresh every {refreshSeconds}s</label>
+          <button type="button" className="btn btn--ghost btn--sm ho-print-btn" onClick={() => { void printLogs(); }} disabled={printBusy}
+            title="Print every record matching the filters (or save as PDF)">
+            <span aria-hidden="true">🖨 </span>{printBusy ? 'Preparing report…' : 'Print Logs'}
+          </button>
           {mode === 'admin' && (
             <>
               <a className="btn btn--ghost btn--sm" href={exportUrl('events')} download>Export CSV (one row per event)</a>
@@ -156,6 +174,7 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
       </form>
 
       {error && <div className="ho-alert ho-alert--bad" role="alert"><p><span aria-hidden="true">✕ </span>{error}</p></div>}
+      {printing && <HandoverPrint report={printing} source={mode === 'admin' ? 'Admin · Scan & Handover Logs' : 'Staff · Handover Dashboard'} onDone={donePrinting} />}
 
       <div className="ho-table-wrap">
         <table className="ho-table">
