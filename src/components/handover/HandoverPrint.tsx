@@ -25,7 +25,8 @@ export default function HandoverPrint({ report, source, onDone }: { report: Prin
     // Let the report render before the dialog opens.
     const id = window.setTimeout(() => window.print(), 50);
     return () => { window.clearTimeout(id); window.removeEventListener('afterprint', done); document.body.classList.remove('ho-printing'); };
-  }, [onDone]);
+    // A new report (Print Logs pressed again) prints again, even where the browser never sent afterprint.
+  }, [report, onDone]);
 
   const s = report.summary;
   const figures: [string, number][] = [
@@ -37,7 +38,7 @@ export default function HandoverPrint({ report, source, onDone }: { report: Prin
   ];
 
   return createPortal(
-    <div className="ho-print-root" aria-hidden="true">
+    <div className="ho-print-root">
       <header className="ho-print__head">
         <p className="ho-print__org">{FESTIVAL} · {ORGANISATION}</p>
         <h1>Physical Ticket Handover Report</h1>
