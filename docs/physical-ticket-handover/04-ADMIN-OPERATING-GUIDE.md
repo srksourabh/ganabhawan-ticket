@@ -64,6 +64,20 @@ Outcome, Collection status, Eligible tickets, Handed over, Remaining (appended; 
 
 - **Log**: every scanner event, one summary row per handover (expand for each ticket), filters by date (IST), event type, staff, customer, booking/ticket reference, programme, method.
 - **Collection report**: totals, per programme, per staff, and **customers with tickets still to collect**.
+- **Print Logs** (next to the filters, also on the scanners' Handover Dashboard): opens the browser's
+  print dialog with a *Physical Ticket Handover Report* of **every** record matching the current filters
+  (all pages, not only the one on screen). Choose a printer or **Save as PDF**. A4 landscape; the column
+  headings repeat on every page; navigation, filters and buttons are not printed. The report header
+  shows the festival, the IST time it was generated, who printed it, where from, and the filters. The
+  summary counts records, handover transactions, tickets, daily tickets, All Together passes, partial
+  and complete handovers; repeat scans are listed but never counted as handovers. More than 2,000
+  matching records is refused with a request to narrow the filters (e.g. a date range) — the report
+  is never silently cut short; use the CSV for larger extracts. Printing is read-only and is recorded
+  in the audit log like an export. Doc 24.
+- **Customers who buy again**: one QR (any of the customer's tickets, from any booking) shows every
+  ticket and pass they bought. Collection is recorded per ticket, so tickets bought after an earlier
+  — even complete — collection show as *Not Yet Handed Over* and are collected in a new, separate
+  handover; earlier handovers and log rows are never changed. Docs 25–27.
 - **Export CSV** (summary or one row per ticket). Cells that start with `= + - @`, tab or CR are prefixed with `'` so spreadsheets do not run them as formulas. Each export is itself audited. Maximum 50,000 rows per export (narrow the filter otherwise).
 
 ## Tickets that cannot be handed over

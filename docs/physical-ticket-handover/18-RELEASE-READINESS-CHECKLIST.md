@@ -21,6 +21,9 @@ deployed or migrated). ✅ done and verified here · ⏳ needs a person/owner ·
 | ✅ | Multiple scanners at once: per-customer lock only, same ticket → one success + conflict, no partial writes, 5–100 operation load | doc 20; `tests/integration-handover-concurrency.test.ts` |
 | ✅ | One central dashboard/admin log with outcome + collection status, accurate totals and CSV | doc 22 |
 | ✅ | Multi-device browser rehearsal (6 separate Chrome sessions, simulated camera) | doc 19 screenshots |
+| ✅ | **Print Logs** on the staff Handover Dashboard and admin Scan & Handover Logs: all filtered records, 2,000-record safe limit, read-only, A4 landscape, header repeated | doc 24; `tests/integration-handover-print.test.ts`, `tests/e2e/handover-print.spec.ts` |
+| ✅ | One QR retrieves every purchase of the customer (5 bookings / 5 programmes, cart, passes) | doc 25; `tests/integration-handover-repeat-purchases.test.ts` |
+| ✅ | Later purchases after a complete collection are collectable; history never rewritten | docs 26–27 |
 
 ## B. Before production (owner / people)
 
@@ -33,6 +36,7 @@ deployed or migrated). ✅ done and verified here · ⏳ needs a person/owner ·
 | ⏳ | **Business rule confirmation:** handover is refused once every programme a ticket covers has ended; a cancelled or draft programme’s tickets are refused at the desk (doc 13 §7) | Management |
 | ⏳ | **The 3 historical bookings with unverified payment modes** stay blocked at desk and door until someone verifies each payment in the Razorpay dashboard and records the mode. Not changed by this work | Finance / admin |
 | ⏳ | **The historical 12-ticket inventory gap** is still open (deliberately untouched) | Owner |
+| ⏳ | **Print Logs** on a real printer / Save as PDF on Android Chrome and iPhone Safari (only Chrome's print engine was tested here) | Organiser |
 | ⏳ | Read-only production snapshot before and after the real-device rehearsal (doc 16 §4 query) to confirm nothing changed | Owner / ops |
 | ⏳ | Independent code review of commits `8aef99a…HEAD` | Reviewer |
 | ⏳ | Apply migration 0014 to production per `03-DATABASE-MIGRATION-GUIDE.md` (additive; nothing else needed) — **only when approved** | Ops |

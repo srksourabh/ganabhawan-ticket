@@ -121,7 +121,16 @@ screen; a crumpled or folded printout. Note which ones fail and how many tries i
 ### Step 12 — Admin checks, then everything off
 
 Admin: the **Handover Dashboard** and **Handover Logs** show every scan and handover from the
-testers, with staff names and times; **Export CSV** works. Then:
+testers, with staff names and times; **Export CSV** works. Press **Print Logs** on a phone (staff
+dashboard) and on the computer (admin logs): the print dialog / Save as PDF shows only the report,
+every matching record, headings on each page.
+
+*Later purchase (optional):* after a customer's tickets are all collected, the organiser buys more
+for the same customer on the rehearsal server's site (same email). Scanning the customer's
+**original** QR must show the old tickets as Already Handed Over and only the new ones selectable;
+collect them and check the logs show two separate handovers (doc 26).
+
+Then:
 - switch the scanner **OFF** → testers’ scans are refused again;
 - testers **sign out**; the organiser stops the server (Ctrl+C) and runs `npm run rehearsal:reset`
   if another round follows;

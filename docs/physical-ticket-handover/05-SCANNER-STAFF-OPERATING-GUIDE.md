@@ -32,6 +32,19 @@ If it says "Physical ticket collection is currently closed. Please contact the a
    **All Physical Tickets Handed Over** or is **Partially Handed Over**, total eligible / handed over / remaining,
    and the date and time (IST). Then **Scan Next Customer**.
 
+### A customer who bought more than once
+
+- Scan **any one** of the customer's QR codes: every ticket and pass on their account appears,
+  whichever booking, programme, zone or date it was bought in, each with its own booking reference.
+- If they bought more **after** collecting earlier tickets, the screen shows **QR Previously Scanned**
+  and **Physical Tickets Partially Handed Over**: the earlier tickets show *Already Handed Over* (with
+  their original time, staff and `PH-…` reference) and the new ones *Not Yet Handed Over*. Select
+  the new ones (or **Select All**, which only picks uncollected tickets) and hand them over as usual.
+  This creates a new handover; the earlier one is not changed.
+- A purchase still waiting for payment does not appear as collectable until the payment is confirmed.
+- If the customer bought something while your screen was open, press **Refresh** to see it. Only the
+  tickets you selected are ever handed over.
+
 ## Hand over by customer email
 
 Use when the customer cannot show a QR code.
@@ -55,6 +68,11 @@ Use when the customer cannot show a QR code.
 ## Handover Dashboard
 
 Shows every scan and handover by every staff member, newest first, refreshed automatically every 30 seconds. The **Event** column says what happened (first scan, scanned again, partial or complete handover, conflict, …) and **Collection status** says "X of Y handed over · Z remaining" at that moment. Tick **My Handovers** to see only yours. Expand a row to see each ticket. Filter by date, customer, booking reference or programme.
+
+**Print Logs** prints (or saves as PDF) a report of every record matching the filters you set,
+including *My Handovers* — not only the page on screen. Your browser's print dialog opens; choose a
+printer or *Save as PDF*. Printing changes nothing. If more than 2,000 records match, you are asked to
+narrow the filters (for example to today's date).
 
 ## Entry to the auditorium: physical ticket only
 
