@@ -131,7 +131,8 @@ test('the report respects the applied filters: staff, customer, programme, outco
   assert.equal(success.summary.handoverTransactions, success.rows.length);
   assert.equal(success.summary.ticketsHandedOver, success.rows.reduce((n, r) => n + r.items.length, 0));
   // Every filtered report's totals equal the same filter on the dashboard list.
-  for (const q of [{ staff: 'Desk Alpha' }, { method: 'QR' }, { status: 'BLOCKED' }, { q: 'Bodhi' }]) {
+  const filters: Record<string, string>[] = [{ staff: 'Desk Alpha' }, { method: 'QR' }, { status: 'BLOCKED' }, { q: 'Bodhi' }];
+  for (const q of filters) {
     const report = await m.log.printReport(params(q), viewer(deskB));
     assert.equal(report.rows.length, (await m.log.listEvents(params(q))).total, JSON.stringify(q));
     assert.match(report.filters, new RegExp(Object.keys(q)[0]));
@@ -172,7 +173,8 @@ test('printing is read-only: logs, handovers, settings, sales and inventory are 
   const { deskA } = await busyDay();
   const beforeLog = await logState();
   const beforeSales = await salesSnapshot(m.query);
-  for (const q of [{}, { mine: '1' }, { category: 'HANDOVER' }, { staff: 'Desk Beta' }]) await m.log.printReport(params(q), viewer(deskA));
+  const filters: Record<string, string>[] = [{}, { mine: '1' }, { category: 'HANDOVER' }, { staff: 'Desk Beta' }];
+  for (const q of filters) await m.log.printReport(params(q), viewer(deskA));
   assert.deepEqual(await logState(), beforeLog, 'no log, handover or setting record created or changed');
   assert.deepEqual(await salesSnapshot(m.query), beforeSales, 'sales, inventory, payments untouched');
 });
@@ -181,7 +183,7 @@ test('printing while other desks hand over: no interference, every handover comm
   await h.enable();
   const show = await makeShow({ title: 'Busy Night', allocation: 60 });
   const desks = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => h.staffUser('scanner', `Desk ${n}`)));
-  const people = [];
+  const people: Awaited<ReturnType<typeof h.buy>>[] = [];
   for (let i = 0; i < 6; i += 1) {
     const c = await h.customer(`Guest ${i}`);
     people.push(await h.buy(c, show.productId, 2));
