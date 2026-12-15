@@ -1,4 +1,4 @@
-import { BinaryBitmap, ChecksumException, FormatException, HybridBinarizer, NotFoundException, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
+import { BinaryBitmap, ChecksumException, FormatException, HybridBinarizer, NotFoundException, QRCodeReader, RGBLuminanceSource } from './zxing';
 
 /**
  * QR decoding for the handover scanner (pure: no DOM, testable in Node).

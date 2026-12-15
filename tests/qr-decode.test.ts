@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import QRCode from 'qrcode';
-import { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
+import { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '../src/components/handover/zxing';
 import { decodeLuminance, luminanceOf } from '../src/components/handover/qr-decode';
 
 const require = createRequire(import.meta.url);
