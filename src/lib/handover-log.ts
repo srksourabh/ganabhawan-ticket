@@ -34,6 +34,8 @@ const SORTS: Record<string, string> = {
 };
 export const MAX_PAGE_SIZE = 100;
 export const MAX_EXPORT_ROWS = 50000;
+/** Largest printable report (records). Beyond this the printout is refused with a clear message, never cut short. */
+export const MAX_PRINT_ROWS = 2000;
 
 export interface LogFilters {
   q?: string; customer?: string; email?: string; booking?: string; ticket?: string; handover?: string;
@@ -374,6 +376,57 @@ export async function handoverReport(options: { outstandingSearch?: string; outs
   };
 }
 
+export interface PrintSummary {
+  /** Every log record matching the filters (scans, lookups, handovers, blocked attempts…). */
+  records: number;
+  /** Confirmed physical handovers (transactions). Repeat scans are never counted here. */
+  handoverTransactions: number;
+  ticketsHandedOver: number; dailyHandedOver: number; seasonHandedOver: number;
+  /** Handovers that left the customer with tickets still to collect / with nothing left, as recorded at that moment. */
+  partialHandovers: number; completeHandovers: number;
+  qrScans: number; repeatLookups: number; alreadyCollectedScans: number; emailLookups: number; concurrentConflicts: number; blocked: number; failed: number;
+}
+export interface PrintReport {
+  generatedAt: string; generatedBy: string; filters: string; mine: boolean;
+  summary: PrintSummary; rows: LogRow[];
+}
+
+/**
+ * Printable report of the central log: EVERY record matching the dashboard's filters (not only the
+ * page on screen), newest first, with the summary computed from the same records. Read-only: it
+ * runs SELECTs only. More than MAX_PRINT_ROWS matching records is refused (413) with a request to
+ * narrow the filters, so a printout is never silently incomplete.
+ */
+export async function printReport(filters: LogFilters, viewer: { id: string; name: string }): Promise<PrintReport> {
+  const where = whereFor({ ...filters, page: 1 }, viewer.id);
+  const order = `${SORTS[filters.sort ?? 'time'] ?? SORTS.time} ${filters.dir === 'asc' ? 'ASC' : 'DESC'}, e.seq ${filters.dir === 'asc' ? 'ASC' : 'DESC'}`;
+  const rows = await query<EventRow>(`${selectSql(where)} ORDER BY ${order} LIMIT ${MAX_PRINT_ROWS + 1}`, where.values);
+  requireValue(rows.length <= MAX_PRINT_ROWS,
+    `More than ${MAX_PRINT_ROWS.toLocaleString('en-IN')} records match these filters, too many to print in one report. Narrow the filters (for example a date range) and print again, or use the CSV export.`, 413);
+  const items = await itemsFor(rows.map((r) => r.handover_id).filter((id): id is string => Boolean(id)));
+  const list = rows.map((r) => toRow(r, r.handover_id ? items.get(r.handover_id) ?? [] : []));
+  const handovers = list.filter((r) => r.eventType === 'HANDOVER_SUCCESS');
+  const handedItems = handovers.flatMap((r) => r.items);
+  const summary: PrintSummary = {
+    records: list.length,
+    handoverTransactions: handovers.length,
+    ticketsHandedOver: handedItems.length,
+    dailyHandedOver: handedItems.filter((i) => i.kind === 'DAILY').length,
+    seasonHandedOver: handedItems.filter((i) => i.kind === 'SEASON').length,
+    partialHandovers: handovers.filter((r) => r.collection?.state === 'PARTIAL').length,
+    completeHandovers: handovers.filter((r) => r.collection?.state === 'ALL_COLLECTED').length,
+    qrScans: list.filter((r) => r.eventType.startsWith('QR_SCAN_')).length,
+    // The same rules as the dashboard cards (handoverSummary), from the stored event detail.
+    repeatLookups: rows.filter((r) => r.event_type === 'QR_SCAN_SUCCESS' && r.detail?.qrScan === 'REPEAT').length,
+    alreadyCollectedScans: rows.filter((r) => r.event_type === 'QR_SCAN_DUPLICATE').length,
+    emailLookups: list.filter((r) => r.eventType.startsWith('EMAIL_LOOKUP_')).length,
+    concurrentConflicts: rows.filter((r) => r.event_type === 'HANDOVER_DUPLICATE_BLOCKED' && r.detail?.conflict === 'CONCURRENT').length,
+    blocked: list.filter((r) => r.status === 'BLOCKED').length,
+    failed: list.filter((r) => r.status === 'FAILED').length,
+  };
+  return { generatedAt: new Date().toISOString(), generatedBy: viewer.name, filters: describeFilters(filters), mine: Boolean(filters.mine), summary, rows: list };
+}
+
 /** A CSV cell that a spreadsheet can never run as a formula (CSV injection), quoted when needed. */
 export function csvCell(value: unknown): string {
   let s = value === null || value === undefined ? '' : String(value);
@@ -430,7 +483,7 @@ function csvCollection(c: LogRow['collection']) {
   return c ? [COLLECTION_LABEL[c.state] ?? c.state, c.eligible, c.handedOver, c.remaining] : ['', '', '', ''];
 }
 
-function describeFilters(f: LogFilters) {
+export function describeFilters(f: LogFilters) {
   const parts = Object.entries(f)
     .filter(([k, v]) => !['page', 'pageSize', 'sort', 'dir'].includes(k) && v !== undefined && v !== '' && v !== false && !(Array.isArray(v) && v.length === 0))
     .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('|') : v}`);
