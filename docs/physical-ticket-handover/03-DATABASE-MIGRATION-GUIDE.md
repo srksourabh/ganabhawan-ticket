@@ -70,3 +70,14 @@ SELECT count(*) FROM scan_handover_events;          -- 0
 1. Preferred: leave the tables (they are inert while the scanner is disabled) and redeploy the previous code.
 2. If the tables must go: back them up (`pg_dump --data-only -t physical_handovers -t physical_handover_items -t scan_handover_events -t operations_settings`), then in one session `SET handover.rollback_confirmed = 'yes'; \i db/rollback/0014_down.sql`. It removes only the four new tables.
 3. Disaster: Neon point-in-time restore to the pre-migration snapshot.
+
+## Migrations 0015 and 0016 (added later, additive only)
+
+| Migration | What it adds | Needed for |
+|---|---|---|
+| `0015_admin_read_indexes.sql` | Indexes `payments_booking` (payments.booking_id) and `refunds_booking` (refunds.booking_id). No data written. | **The admin reliability fix** (Scanner Management / handover summary 503s, doc 29). Apply first. |
+| `0016_collection_register.sql` | Sequence `collection_register_seq`, table `collection_register_numbers` (append-only via a trigger). Empty when applied; numbers are assigned on the first register print (doc 30). | The Print Collection Register button only. Until applied, the button answers "needs database update 0016"; nothing else is affected. |
+
+- Both were applied locally to a 5,000-line synthetic copy at 0014. Every existing table was byte-identical afterwards (row count and md5 of all rows); only `schema_migrations` gained its two rows. **Neither has been applied to production.**
+- Apply the same way as 0014: `npm run db:migrate -- --dry-run`, then `--confirm-host=<exact host>`, after confirming in the Neon console which branch owns the endpoint. `CREATE INDEX` on `payments` and `refunds` briefly blocks writes to those two small tables, so apply outside a sales peak.
+- Rollback: the code works without either migration (the indexes only speed reads, and the register refuses clearly without 0016). If needed, `DROP INDEX payments_booking, refunds_booking;`. Keep `collection_register_numbers` (the numbers are meant to be permanent). Never truncate it.

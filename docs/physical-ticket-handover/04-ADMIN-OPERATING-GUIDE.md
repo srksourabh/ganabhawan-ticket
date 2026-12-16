@@ -80,6 +80,21 @@ Outcome, Collection status, Eligible tickets, Handed over, Remaining (appended; 
   handover; earlier handovers and log rows are never changed. Docs 25–27.
 - **Export CSV** (summary or one row per ticket). Cells that start with `= + - @`, tab or CR are prefixed with `'` so spreadsheets do not run them as formulas. Each export is itself audited. Maximum 50,000 rows per export (narrow the filter otherwise).
 
+### Print Collection Register (Collection report)
+
+Collection report → **Print Collection Register**:
+- prints an A–Z desk register of every collectable booking line, with a tick box (ticked / half / empty), a permanent line number (#), what was paid and the customer's other line numbers;
+- optional filters and a one-off collection-information line (venue, dates, hours) are printed on it;
+- it is admin staff only, and each print is audited.
+
+Details and the numbering rules: `30-COLLECTION-REGISTER-GUIDE.md`.
+
+### When a panel cannot reach the server
+
+- Scanner Management and the logs keep the last data they loaded and say **"Not current"**, with the time it was loaded. They never show zeros or a guessed state, and they retry on their own.
+- While Scanner Management is "Not current", its switch is locked. Press **Retry now**, or wait for the next refresh.
+- A catalogue error shows only on the catalogue tabs and has a **Retry** button.
+
 ## Tickets that cannot be handed over
 
 The scanner shows the reason; staff cannot override it.
