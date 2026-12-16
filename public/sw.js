@@ -71,9 +71,12 @@ self.addEventListener('fetch', (event) => {
 
   // Network-only: authenticated / dynamic areas must never be served from cache.
   if (isNetworkOnlyPath(url.pathname)) {
-    event.respondWith(
-      fetch(request).catch(() => (request.mode === 'navigate' ? OFFLINE_RESPONSE() : Response.error()))
-    );
+    // API calls and other subresources are not handled by the worker at all: the browser sends
+    // them directly, so the page's own timeout/abort, credentials and no-store headers apply
+    // unchanged and DevTools shows the real request (not a service-worker re-fetch). Nothing
+    // under these paths is ever cached.
+    if (request.mode !== 'navigate') return;
+    event.respondWith(fetch(request).catch(() => OFFLINE_RESPONSE()));
     return;
   }
 
