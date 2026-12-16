@@ -35,6 +35,9 @@ const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'handover', label: 'Scan & Handover Logs', roles: ['owner', 'inventory', 'finance', 'desk'] },
 ];
 const CATALOGUE_ROLES = ['owner', 'inventory'];
+/** Tabs that show the festival / programme / product catalogue. A catalogue failure is shown only here. */
+const CATALOGUE_TABS = ['festival', 'shows', 'prices', 'zones', 'metrics'];
+const CATALOGUE_TIMEOUT_MS = 20000;
 
 type Festival = {
   id: string;
@@ -105,6 +108,9 @@ export default function AdminPage() {
   const router = useRouter();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  /** Why the catalogue could not be loaded ('' = loaded or not needed). Independent of the other tabs. */
+  const [catalogueError, setCatalogueError] = useState('');
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editingShow, setEditingShow] = useState<Show | null>(null);
   const [creating, setCreating] = useState(false);
@@ -119,6 +125,28 @@ export default function AdminPage() {
   const deleteInFlight = useRef(false);
   /** Whether new season-ticket sales are open (runtime setting, read-only here; null = could not be read). */
   const [seasonSales, setSeasonSales] = useState<{ open: boolean; setting: string } | null>(null);
+
+  /**
+   * The festival, programme and product catalogue. Each part loads on its own (with a timeout), so
+   * one slow or failed part never hides the others, and a failure never affects Scanner Management,
+   * the logs or any other tab: they load their own data.
+   */
+  const loadCatalogue = useCallback(async () => {
+    setCatalogueLoading(true);
+    const get = (url: string) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(CATALOGUE_TIMEOUT_MS) }).catch(() => null);
+    const [fRes, sRes, pRes, ssRes] = await Promise.all([get('/api/admin/festival'), get('/api/admin/shows'), get('/api/admin/products'), get('/api/admin/festival/season-sales')]);
+    setSeasonSales(ssRes?.ok ? await ssRes.json().catch(() => null) : null);
+    const failed: string[] = [];
+    if (fRes?.ok) setFestival((await fRes.json()).festival); else failed.push('festival settings');
+    if (sRes?.ok) {
+      const showsBody = await sRes.json();
+      setShows(showsBody.shows || []);
+      setContentReady(showsBody.programmeContentReady !== false);
+    } else failed.push('programmes');
+    if (pRes?.ok) setProducts((await pRes.json()).products || []); else failed.push('ticket products');
+    setCatalogueError(failed.length ? `Could not load admin catalogue (${failed.join(', ')}). The server did not answer in time or was unavailable. Nothing was changed.` : '');
+    setCatalogueLoading(false);
+  }, []);
 
   const load = useCallback(async () => {
     setError('');
@@ -150,23 +178,8 @@ export default function AdminPage() {
       if (first) setTab(first.id);
       return;
     }
-    const [fRes, sRes, pRes, ssRes] = await Promise.all([
-      fetch('/api/admin/festival'),
-      fetch('/api/admin/shows'),
-      fetch('/api/admin/products'),
-      fetch('/api/admin/festival/season-sales').catch(() => null),
-    ]);
-    setSeasonSales(ssRes?.ok ? await ssRes.json() : null);
-    if (!fRes.ok || !sRes.ok || !pRes.ok) {
-      setError('Could not load admin catalogue.');
-      return;
-    }
-    setFestival((await fRes.json()).festival);
-    const showsBody = await sRes.json();
-    setShows(showsBody.shows || []);
-    setContentReady(showsBody.programmeContentReady !== false);
-    setProducts((await pRes.json()).products || []);
-  }, [router]);
+    await loadCatalogue();
+  }, [router, loadCatalogue]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -341,6 +354,12 @@ export default function AdminPage() {
       )}
       {message && <p className="banner banner--ok" role="status">{message}</p>}
       {error && <p className="banner banner--err" role="alert">{error}</p>}
+      {catalogueError && CATALOGUE_TABS.includes(tab) && (
+        <div className="banner banner--err" role="alert" data-testid="catalogue-error">
+          <p>{catalogueError}</p>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => { void loadCatalogue(); }} disabled={catalogueLoading}>{catalogueLoading ? 'Retrying…' : 'Retry'}</button>
+        </div>
+      )}
 
       {tab === 'festival' && festival && (
         <form className="card stack admin__panel" onSubmit={saveFestival}>

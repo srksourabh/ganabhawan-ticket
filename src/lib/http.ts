@@ -3,8 +3,16 @@ import { AppError } from './errors';
 const SESSION_COOKIE = 'festival_session';
 const MAX_AGE = 12 * 60 * 60; // 12 hours in seconds
 
+/**
+ * Successful authenticated JSON (admin, scanner, handover, account data) is never stored by the
+ * browser, a service worker or any shared cache. Public cacheable routes set their own headers.
+ * Error bodies (no customer data) keep the default: with no-store, Chrome reads a response body
+ * only as the page consumes it, and several callers ignore the body of a 401.
+ */
+const PRIVATE = { 'Cache-Control': 'private, no-store' };
+
 export function jsonOk(data: unknown, status = 200): Response {
-  return Response.json(data, { status });
+  return Response.json(data, { status, headers: PRIVATE });
 }
 
 export function jsonError(error: unknown): Response {

@@ -38,15 +38,19 @@ export const STATUS_BADGE: Record<string, { icon: string; label: string; tone: '
 export type ApiResult<T> =
   | { ok: true; status: number; body: T }
   | { ok: false; status: number; body: { error?: string; code?: string } & Partial<T>; network?: false }
-  | { ok: false; status: 0; body: { error?: string; code?: string }; network: true };
+  | { ok: false; status: 0; body: { error?: string; code?: string }; network: true; aborted?: boolean };
 
 /**
  * JSON request with a timeout. A network failure or timeout is reported as `network: true`
- * (the server may or may not have acted), never as a refusal.
+ * (the server may or may not have acted), never as a refusal. `signal` lets the caller cancel
+ * (a superseded refresh, an unmounted panel): that result has `aborted: true` and must be ignored.
  */
 export async function api<T>(url: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<ApiResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? 20000);
+  const outer = init.signal;
+  const forward = () => controller.abort();
+  if (outer) { if (outer.aborted) controller.abort(); else outer.addEventListener('abort', forward, { once: true }); }
   try {
     const res = await fetch(url, {
       ...init,
@@ -57,8 +61,9 @@ export async function api<T>(url: string, init: RequestInit & { timeoutMs?: numb
     const body = await res.json().catch(() => ({}));
     return res.ok ? { ok: true, status: res.status, body: body as T } : { ok: false, status: res.status, body };
   } catch {
-    return { ok: false, status: 0, body: {}, network: true };
+    return { ok: false, status: 0, body: {}, network: true, aborted: Boolean(outer?.aborted) };
   } finally {
     clearTimeout(timer);
+    outer?.removeEventListener('abort', forward);
   }
 }

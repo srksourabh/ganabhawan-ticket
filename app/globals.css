@@ -2868,6 +2868,8 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 .ho-items { text-align: left; font-size: 0.9rem; padding-left: 1.1rem; }
 .ho-history summary { cursor: pointer; font-weight: 600; }
 .ho-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+.ho-cards--stale .ho-card { opacity: 0.55; outline: 1px dashed var(--muted); }
+.ho-stale-note { font-size: 0.8rem; color: var(--muted); margin: 0; }
 .ho-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.6rem; margin-top: 0.6rem; }
 .ho-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .ho-table, .ho-subtable { width: 100%; border-collapse: collapse; font-size: 0.86rem; }

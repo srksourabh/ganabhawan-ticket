@@ -1,9 +1,10 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { LogRow, PrintReport } from '@/lib/handover-log';
 import { EVENT_LABEL, STATUS_BADGE, api, ist, zoneName } from './format';
 import HandoverPrint from './HandoverPrint';
+import { useLiveData } from './use-live-data';
 
 type Page = { rows: LogRow[]; total: number; page: number; pageSize: number; pages: number };
 type Summary = Record<string, number | boolean>;
@@ -33,16 +34,11 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
   const [sort, setSort] = useState({ by: 'time', dir: 'desc' as 'asc' | 'desc' });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [data, setData] = useState<Page | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const [auto, setAuto] = useState(true);
-  const [updated, setUpdated] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [printing, setPrinting] = useState<PrintReport | null>(null);
   const [printBusy, setPrintBusy] = useState(false);
-  const inflight = useRef(0);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -57,29 +53,15 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
     return p;
   }, [filters, mine, sort, page, pageSize]);
 
-  const load = useCallback(async () => {
-    const ticket = ++inflight.current;
-    setLoading(true);
-    const [list, sum] = await Promise.all([
-      api<Page>(`/api/handover/events?${queryString()}`),
-      api<Summary>(`/api/handover/summary${mine ? '?mine=1' : ''}`),
-    ]);
-    if (ticket !== inflight.current) return;
-    setLoading(false);
-    if (list.ok) { setData(list.body); setError(''); setUpdated(new Date().toISOString()); }
-    else setError('network' in list && list.network ? 'Connection interrupted. Showing the last loaded records.' : list.body.error || 'The log could not be loaded.');
-    if (sum.ok) setSummary(sum.body);
-  }, [queryString, mine]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
-  useEffect(() => {
-    if (!auto) return;
-    const id = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, refreshSeconds * 1000);
-    return () => clearInterval(id);
-  }, [auto, load, refreshSeconds]);
+  // The records and the summary cards load independently: one failing never blanks the other,
+  // and each keeps its last good values, marked as not current, until it loads again.
+  const list = useLiveData<Page>(`/api/handover/events?${queryString()}`, { intervalMs: refreshSeconds * 1000, auto });
+  const sum = useLiveData<Summary>(`/api/handover/summary${mine ? '?mine=1' : ''}`, { intervalMs: refreshSeconds * 1000, auto });
+  const data = list.data;
+  const summary = sum.data;
+  const loading = list.loading || sum.loading;
+  const updated = list.loadedAt ?? '';
+  const load = () => { list.refresh(); sum.refresh(); };
 
   const apply = (e?: React.FormEvent) => { e?.preventDefault(); setFilters(draft); setPage(1); };
   const clear = () => { setDraft(EMPTY); setFilters(EMPTY); setMine(false); setPage(1); };
@@ -114,11 +96,13 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
       {cards.length > 0 && (
         <>
           {summary?.mine ? <p className="muted ho-small">Activity counts show your own work; &quot;remaining&quot; is for all customers.</p> : null}
-          <ul className="ho-cards" aria-label="Summary">
+          <ul className={`ho-cards${sum.stale ? ' ho-cards--stale' : ''}`} aria-label={sum.stale ? 'Summary (not current)' : 'Summary'}>
             {cards.map(([label, value]) => <li key={label} className="ho-card"><strong>{Number(value).toLocaleString('en-IN')}</strong><span>{label}</span></li>)}
           </ul>
+          {sum.stale && <p className="ho-stale-note" role="status" data-testid="summary-stale">Summary not current: the latest refresh failed ({sum.error}). Counts as of {ist(sum.loadedAt, true)} IST. <button type="button" className="btn btn--ghost btn--sm" onClick={sum.refresh} disabled={sum.loading}>Retry</button></p>}
         </>
       )}
+      {!summary && sum.error && <p className="ho-alert ho-alert--warn" role="status" data-testid="summary-stale">Summary cards could not be loaded ({sum.error}). The records below are unaffected. <button type="button" className="btn btn--ghost btn--sm" onClick={sum.refresh} disabled={sum.loading}>Retry</button></p>}
 
       <form className="card stack stack--sm" onSubmit={apply} aria-label="Filters">
         <div className="ho-row">
@@ -174,6 +158,12 @@ export default function HandoverLog({ mode, initialHandover = '', refreshSeconds
       </form>
 
       {error && <div className="ho-alert ho-alert--bad" role="alert"><p><span aria-hidden="true">✕ </span>{error}</p></div>}
+      {list.error && (
+        <div className={`ho-alert ${data ? 'ho-alert--warn' : 'ho-alert--bad'}`} role="alert" data-testid="log-stale">
+          <p>{data ? <><strong>Not current.</strong> The records could not be refreshed ({list.error}). Showing the records loaded at {ist(list.loadedAt, true)} IST.</> : <>The log could not be loaded: {list.error}</>}</p>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={list.refresh} disabled={list.loading}>{list.loading ? 'Retrying…' : 'Retry now'}</button>
+        </div>
+      )}
       {printing && <HandoverPrint report={printing} source={mode === 'admin' ? 'Admin · Scan & Handover Logs' : 'Staff · Handover Dashboard'} onDone={donePrinting} />}
 
       <div className="ho-table-wrap">

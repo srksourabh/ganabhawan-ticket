@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { HANDOVER_DISABLED_TEXT, api, ist } from '@/components/handover/format';
+import { useLiveData } from '@/components/handover/use-live-data';
 
 type Dashboard = {
   settings: { handoverEnabled: boolean; handoverChangedAt: string | null; handoverChangedByName: string | null; ready: boolean };
@@ -15,30 +16,26 @@ type Dashboard = {
  * every scanner request; staff can still sign in and read the dashboard while it is off.
  */
 export default function ScannerPanel() {
-  const [data, setData] = useState<Dashboard | null>(null);
+  const live = useLiveData<Dashboard>('/api/admin/scanner', { intervalMs: 30000 });
+  const data = live.data;
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const res = await api<Dashboard>('/api/admin/scanner');
-    if (res.ok) { setData(res.body); setError(''); } else setError(res.body.error || 'Could not load scanner settings.');
-  }, []);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-    const id = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30000);
-    return () => clearInterval(id);
-  }, [load]);
+  // Fail closed: the switch can be changed only from a state the server has just confirmed.
+  const confirmed = Boolean(data) && !live.stale;
 
   async function change(enabled: boolean) {
     if (!enabled && !window.confirm('Disable physical ticket scanning? Staff will see: "' + HANDOVER_DISABLED_TEXT + '"')) return;
     setBusy(true); setError(''); setMessage('');
     const res = await api<Dashboard>('/api/admin/scanner', { method: 'POST', body: JSON.stringify({ enabled, reason: reason.trim() || undefined }) });
     setBusy(false);
-    if (!res.ok) { setError('network' in res && res.network ? 'Connection interrupted: reload to see whether the change was saved.' : res.body.error || 'The change was not saved.'); return; }
-    setData(res.body); setReason('');
+    if (!res.ok) {
+      setError('network' in res && res.network ? 'Connection interrupted: checking whether the change was saved…' : res.body.error || 'The change was not saved.');
+      live.refresh(); // re-read the real state from the server
+      return;
+    }
+    setReason(''); live.refresh();
     setMessage(enabled ? 'Physical ticket scanning enabled.' : 'Physical ticket scanning disabled.');
   }
 
@@ -53,6 +50,21 @@ export default function ScannerPanel() {
         gate or time setting: while enabled, staff can hand over any eligible ticket.
       </p>
       {error && <div className="ho-alert ho-alert--bad" role="alert"><p>{error}</p></div>}
+      {live.error && !data && (
+        <div className="ho-alert ho-alert--bad" role="alert">
+          <p>Could not load scanner settings: {live.error} The current state of the switch is not known, so it is not shown.</p>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={live.refresh} disabled={live.loading}>{live.loading ? 'Retrying…' : 'Retry now'}</button>
+        </div>
+      )}
+      {live.stale && (
+        <div className="ho-alert ho-alert--warn" role="alert" data-testid="scanner-stale">
+          <p>
+            <strong>Not current.</strong> The latest refresh failed ({live.error}). Showing the state confirmed at {ist(live.loadedAt, true)} IST;
+            it may have changed since. The switch is locked until the current state is confirmed.
+          </p>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={live.refresh} disabled={live.loading}>{live.loading ? 'Retrying…' : 'Retry now'}</button>
+        </div>
+      )}
       {message && <div className="ho-alert ho-alert--ok" role="status"><p><span aria-hidden="true">✓ </span>{message}</p></div>}
       {s && !s.ready && <div className="ho-alert ho-alert--warn" role="alert"><p>Database migration 0014 has not been applied: scanning stays disabled until it is.</p></div>}
 
@@ -64,6 +76,7 @@ export default function ScannerPanel() {
               <span aria-hidden="true">{s.handoverEnabled ? '● ' : '■ '}</span>{s.handoverEnabled ? 'Enabled' : 'Disabled'}
             </span>
             {s.handoverChangedAt && <span className="muted ho-small"> · last changed {ist(s.handoverChangedAt)} by {s.handoverChangedByName}</span>}
+            {live.loadedAt && <span className="muted ho-small"> · {live.stale ? 'last confirmed' : 'confirmed'} {ist(live.loadedAt, true)} IST</span>}
           </p>
           {!s.handoverEnabled && <p className="muted ho-small">Staff currently see: &quot;{HANDOVER_DISABLED_TEXT}&quot;</p>}
           <label className="field">
@@ -72,14 +85,14 @@ export default function ScannerPanel() {
           </label>
           <div className="ho-row">
             {s.handoverEnabled
-              ? <button type="button" className="btn btn--danger" disabled={busy} onClick={() => { void change(false); }}>Disable physical ticket scanning</button>
-              : <button type="button" className="btn btn--primary" disabled={busy || !s.ready} onClick={() => { void change(true); }}>Enable physical ticket scanning</button>}
+              ? <button type="button" className="btn btn--danger" disabled={busy || !confirmed} onClick={() => { void change(false); }}>Disable physical ticket scanning</button>
+              : <button type="button" className="btn btn--primary" disabled={busy || !s.ready || !confirmed} onClick={() => { void change(true); }}>Enable physical ticket scanning</button>}
           </div>
         </section>
       )}
 
       {m && (
-        <ul className="ho-cards" aria-label="Collection counts">
+        <ul className={`ho-cards${live.stale ? ' ho-cards--stale' : ''}`} aria-label={live.stale ? 'Collection counts (not current)' : 'Collection counts'}>
           {([
             ['Tickets awaiting collection', m.awaitingCollection], ['Tickets handed over', m.ticketsHandedOver], ['Successful handovers', m.handoverTransactions],
             ['QR lookup attempts', m.qrLookupAttempts], ['Email lookups', m.emailLookups], ['Duplicate attempts blocked', m.duplicateAttempts],
