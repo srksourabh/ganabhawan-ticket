@@ -660,10 +660,21 @@ export async function recordHandoverFailure(staff: User, input: { requestId?: un
   }
 }
 
-/** Every purchased ticket classified: the source of the "awaiting collection" counts. */
-export async function allUnits(): Promise<(UnitRow & { unit: HandoverUnit })[]> {
-  const rows = await loadUnits({ query: async (sql, values) => ({ rows: await query(sql, values) }) } as Db, {});
-  return rows.map((r) => ({ ...r, unit: toUnit(r) }));
+let unitsInFlight: Promise<(UnitRow & { unit: HandoverUnit })[]> | null = null;
+
+/**
+ * Every purchased ticket classified: the source of the "awaiting collection" counts.
+ * Concurrent callers in one server instance share a single in-flight read (Scanner Management,
+ * the log summary and the report all poll it); nothing is cached once it settles, so every
+ * call that starts afterwards reads the database again.
+ */
+export function allUnits(): Promise<(UnitRow & { unit: HandoverUnit })[]> {
+  if (!unitsInFlight) {
+    unitsInFlight = loadUnits({ query: async (sql, values) => ({ rows: await query(sql, values) }) } as Db, {})
+      .then((rows) => rows.map((r) => ({ ...r, unit: toUnit(r) })))
+      .finally(() => { unitsInFlight = null; });
+  }
+  return unitsInFlight;
 }
 
 /** Active scanner staff accounts (scanner or supervisor role with a password). */

@@ -254,7 +254,8 @@ export async function listEvents(filters: LogFilters, viewerId?: string) {
  */
 export async function handoverSummary(viewerId?: string, mine = false) {
   const staffFilter = mine && viewerId ? viewerId : null;
-  const ev = (await query<Record<string, number>>(
+  // Independent reads: run together (each is one round trip).
+  const [evRows, hoRows, allRows] = await Promise.all([query<Record<string, number>>(
     `SELECT
        count(*) FILTER (WHERE event_type LIKE 'QR_SCAN_%')::int qr_scans,
        count(*) FILTER (WHERE event_type IN ('QR_SCAN_SUCCESS','QR_SCAN_DUPLICATE','EMAIL_LOOKUP_SUCCESS'))::int successful_lookups,
@@ -268,13 +269,16 @@ export async function handoverSummary(viewerId?: string, mine = false) {
        count(*) FILTER (WHERE event_type='HANDOVER_SUCCESS' AND detail->>'collection'='PARTIAL')::int partial_handovers,
        count(*) FILTER (WHERE event_type='HANDOVER_SUCCESS' AND detail->>'collection'='ALL_COLLECTED')::int complete_handovers,
        count(*) FILTER (WHERE event_type='HANDOVER_DUPLICATE_BLOCKED' AND detail->>'conflict'='CONCURRENT')::int concurrent_conflicts
-     FROM scan_handover_events WHERE ($1::uuid IS NULL OR staff_id=$1)`, [staffFilter]))[0];
-  const ho = (await query<Record<string, number>>(
+     FROM scan_handover_events WHERE ($1::uuid IS NULL OR staff_id=$1)`, [staffFilter]),
+  query<Record<string, number>>(
     `SELECT count(DISTINCT h.id)::int transactions,
        count(i.ticket_id) FILTER (WHERE i.kind='DAILY')::int daily, count(i.ticket_id) FILTER (WHERE i.kind='SEASON')::int season,
        count(i.ticket_id)::int tickets
-     FROM physical_handovers h LEFT JOIN physical_handover_items i ON i.handover_id=h.id WHERE ($1::uuid IS NULL OR h.staff_id=$1)`, [staffFilter]))[0];
-  const units = (await allUnits()).map((u) => u.unit);
+     FROM physical_handovers h LEFT JOIN physical_handover_items i ON i.handover_id=h.id WHERE ($1::uuid IS NULL OR h.staff_id=$1)`, [staffFilter]),
+  allUnits()]);
+  const ev = evRows[0];
+  const ho = hoRows[0];
+  const units = allRows.map((u) => u.unit);
   return {
     qrScans: Number(ev.qr_scans), successfulLookups: Number(ev.successful_lookups), emailLookups: Number(ev.email_lookups),
     repeatScans: Number(ev.repeat_scans), duplicatesBlocked: Number(ev.duplicates_blocked), failedScans: Number(ev.failed_scans),
