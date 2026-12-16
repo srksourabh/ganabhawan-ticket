@@ -16,6 +16,8 @@ export const ADMIN_POLICY = {
   sales: ['owner', 'inventory'],
   /** Scan & Handover Logs, reports and CSV export (the same customer data as the sold-tickets sheet). */
   handoverLogs: ['owner', 'inventory', 'finance', 'desk'],
+  /** Physical Ticket Collection Register (print): admin staff only, never gate staff. */
+  collectionRegister: ['owner', 'inventory', 'finance', 'desk'],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** Gate staff roles (they sign in at /gate/login). */

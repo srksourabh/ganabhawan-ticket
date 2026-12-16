@@ -2940,3 +2940,27 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
   .ho-print__empty { text-align: center; padding: 6mm; }
   .ho-print__end { margin-top: 2mm; font-size: 7.5pt; text-align: right; }
 }
+
+/* Physical Ticket Collection Register (Admin → Scan & Handover Logs → Collection report). Printed
+   with the same .ho-print-root mechanism as Print Logs; black and white, A4 landscape. */
+.cr-mark { display: inline-flex; align-items: center; gap: 0.2em; white-space: nowrap; vertical-align: middle; }
+.cr-mark svg { flex: none; }
+.cr-mark__text { font-size: 0.75em; }
+.cr-register { border-top: 1px solid var(--line, #ddd); padding-top: 0.8rem; }
+@media print {
+  .cr-print .cr-info { margin: 0 0 2mm; padding: 1.2mm 2mm; border: 0.3mm solid #000; font-weight: 600; }
+  .cr-print .cr-totals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6mm 4mm; }
+  .cr-print .cr-totals strong { margin-right: 1mm; }
+  .cr-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.8pt; }
+  .cr-table thead { display: table-header-group; }
+  .cr-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .cr-table th, .cr-table td { border: 0.2mm solid #555; padding: 0.7mm 1mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .cr-table th { background: #e8e8e8 !important; font-size: 7.3pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .cr-table tr.cr-newperson td { border-top: 0.5mm solid #000; }
+  .cr-table .cr-mark svg { width: 3.4mm; height: 3.4mm; }
+  .cr-table th:nth-child(1) { width: 6.5%; } .cr-table th:nth-child(2) { width: 3.5%; } .cr-table th:nth-child(3) { width: 9%; }
+  .cr-table th:nth-child(4) { width: 11%; } .cr-table th:nth-child(5) { width: 13.5%; } .cr-table th:nth-child(6) { width: 6%; }
+  .cr-table th:nth-child(7) { width: 6.5%; } .cr-table th:nth-child(8) { width: 15%; } .cr-table th:nth-child(9) { width: 4%; }
+  .cr-table th:nth-child(10) { width: 6.5%; } .cr-table th:nth-child(11) { width: 5.5%; } .cr-table th:nth-child(12) { width: 5.5%; }
+  .cr-table th:nth-child(13) { width: 7.5%; }
+}
