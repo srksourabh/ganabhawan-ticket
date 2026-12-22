@@ -61,3 +61,12 @@ test('approved wording: English exact, Bengali kept, same sentence from the serv
   assert.notEqual(t('en', 'catalogue.closed'), t('en', 'closure.body'));
   assert.equal(ORGANISATION_EMAIL, 'samatatsanskritiuttarpara2000@gmail.com', 'the existing configured address (owner to confirm it is the public one)');
 });
+
+test('a programme closed online points customers to the auditorium counter, in both languages', () => {
+  assert.equal(t('en', 'catalogue.counterNote'), 'Online booking for this programme is closed. Please check the auditorium counter for available tickets.');
+  assert.match(t('bn', 'catalogue.counterNote'), /কাউন্টার/);
+  for (const locale of ['en', 'bn'] as const) {
+    // The bold phrase must appear inside the note, or nothing is emphasised.
+    assert.ok(t(locale, 'catalogue.counterNote').includes(t(locale, 'catalogue.counterEmphasis')), locale);
+  }
+});
