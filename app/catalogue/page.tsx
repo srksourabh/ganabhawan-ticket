@@ -503,7 +503,7 @@ export default function CataloguePage() {
                     const closed = dailyClosed || zone.closed;
                     const state = closed ? 'closed' : zone.available > 0 ? 'available' : 'sold-out';
                     return (
-                      <li key={zone.category} className={`zone-row zone-row--${zone.category.toLowerCase()}${pickedZone === zone.category ? ' pick__zone--on' : ''}`}>
+                      <li key={zone.category} className={`zone-row zone-row--${zone.category.toLowerCase()}${closed ? ' zone-row--closed' : ''}${pickedZone === zone.category ? ' pick__zone--on' : ''}`}>
                         <div className="zone-row__info">
                           <strong className="zone-row__name">{zoneLabel(locale, zone.category)}</strong>
                           <p className="zone-row__where">
