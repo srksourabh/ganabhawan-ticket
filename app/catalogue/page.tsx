@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Clock, Ticket, UsersThree } from '@phosphor-icons/react';
+import { Clock, Storefront, Ticket, UsersThree } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AUDITORIUM_HOUSE_CATALOGUE, DEFAULT_VENUE, DEFAULT_VENUE_BN, FESTIVAL, FESTIVAL_BN, STAGE_PHOTOS } from '@/lib/brand';
 import AuditoriumMap, { type AuditoriumCategory, type AuditoriumZone } from '@/components/AuditoriumMap';
@@ -219,6 +219,13 @@ export default function CataloguePage() {
 
   const [now] = useState(() => Date.now());
   const dailyClosed = selectedShow ? new Date(selectedShow.starts_at).getTime() <= now : false;
+  // Every daily zone of this programme closed online by an admin while online and daily booking are
+  // otherwise open (the master and daily switches have their own notice). Not for a programme that
+  // has started, is sold out, or whose sales window ended, nor when only some zones are closed.
+  const controls = data?.salesControls;
+  const programmeZones = zones.filter((zone) => zone.productId);
+  const programmeClosedOnline = !dailyClosed && Boolean(controls?.onlineBookingOpen && controls.dailySalesOpen)
+    && programmeZones.length > 0 && programmeZones.every((zone) => zone.closed && zone.onlineClosed);
   // Card tags from the same daily-ticket states and seat counts the zone list below shows.
   const showStatus = useMemo(() => new Map(shows.map((show) => [show.id, performanceStatus(
     products.filter((p) => p.kind === 'DAILY' && p.coverage.some((c) => c.id === show.id))
@@ -503,7 +510,7 @@ export default function CataloguePage() {
                     const closed = dailyClosed || zone.closed;
                     const state = closed ? 'closed' : zone.available > 0 ? 'available' : 'sold-out';
                     return (
-                      <li key={zone.category} className={`zone-row zone-row--${zone.category.toLowerCase()}${pickedZone === zone.category ? ' pick__zone--on' : ''}`}>
+                      <li key={zone.category} className={`zone-row zone-row--${zone.category.toLowerCase()}${closed ? ' zone-row--closed' : ''}${pickedZone === zone.category ? ' pick__zone--on' : ''}`}>
                         <div className="zone-row__info">
                           <strong className="zone-row__name">{zoneLabel(locale, zone.category)}</strong>
                           <p className="zone-row__where">
@@ -528,6 +535,13 @@ export default function CataloguePage() {
                     );
                   })}
                 </ul>
+                {/* This programme's online booking closed by an admin (Booking Sales Management): send people to the hall's counter. */}
+                {programmeClosedOnline && (
+                  <p className="pick__note seats__counter" role="note" data-testid="counter-note">
+                    <Storefront className="seats__counter-icon" aria-hidden="true" />
+                    <span>{emphasize(t('catalogue.counterNote'), t('catalogue.counterEmphasis'))}</span>
+                  </p>
+                )}
                 <p className="alert alert--info pick__note seats__hold" role="note">
                   <Clock className="seats__hold-icon" aria-hidden="true" />
                   <span>{emphasize(t('cart.holdInfo'), t('cart.holdEmphasis'))}</span>
