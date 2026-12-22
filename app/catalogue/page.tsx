@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Clock, Ticket, UsersThree } from '@phosphor-icons/react';
+import { Clock, Storefront, Ticket, UsersThree } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AUDITORIUM_HOUSE_CATALOGUE, DEFAULT_VENUE, DEFAULT_VENUE_BN, FESTIVAL, FESTIVAL_BN, STAGE_PHOTOS } from '@/lib/brand';
 import AuditoriumMap, { type AuditoriumCategory, type AuditoriumZone } from '@/components/AuditoriumMap';
@@ -528,6 +528,13 @@ export default function CataloguePage() {
                     );
                   })}
                 </ul>
+                {/* A programme closed for online sales (not yet started): send people to the hall's counter. */}
+                {!dailyClosed && zones.some((zone) => zone.closed) && (
+                  <p className="pick__note seats__counter" role="note" data-testid="counter-note">
+                    <Storefront className="seats__counter-icon" aria-hidden="true" />
+                    <span>{emphasize(t('catalogue.counterNote'), t('catalogue.counterEmphasis'))}</span>
+                  </p>
+                )}
                 <p className="alert alert--info pick__note seats__hold" role="note">
                   <Clock className="seats__hold-icon" aria-hidden="true" />
                   <span>{emphasize(t('cart.holdInfo'), t('cart.holdEmphasis'))}</span>
