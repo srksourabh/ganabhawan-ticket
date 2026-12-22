@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultDailyClose, salesOpen, sellState } from '../src/lib/availability';
+import { DEFAULT_SEASON_CLOSE, defaultDailyClose, salesOpen, sellState } from '../src/lib/availability';
 import { handoverNote, physicalTicketCsv, selectPhysicalTickets, summariseSheet, type PhysicalTicketRow, type SheetRow } from '../src/lib/booking-sheet';
 import { receiptText, type Receipt } from '../src/lib/checkout';
 import { validateCapacityConfig } from '../src/lib/inventory-admin';
@@ -267,4 +267,20 @@ test('sms: MSG91 payload — flow template id, number without "+", variables map
   assert.deepEqual(Object.keys(renderSms(values).variables), ['REFERENCE', 'SHOW', 'LINK'], 'default mapping');
   delete process.env.MSG91_TEMPLATE_ID;
   delete process.env.MSG91_SENDER_ID;
+});
+
+test('availability: with no admin close time, All Together passes stop at 19:00 IST on 19 Dec 2026 (fixed clock)', () => {
+  const close = Date.parse('2026-12-19T13:30:00Z'); // 19:00 IST
+  assert.equal(Date.parse(DEFAULT_SEASON_CLOSE), close);
+  const shows = [pool('PUBLISHED', '2026-12-20T12:30:00Z'), pool('PUBLISHED', '2026-12-21T12:30:00Z')];
+  assert.equal(salesOpen(shows, close - 1, { kind: 'SEASON' }), true, 'immediately before');
+  assert.equal(salesOpen(shows, close, { kind: 'SEASON' }), false, 'exactly at the close: closed');
+  assert.equal(salesOpen(shows, close + 1, { kind: 'SEASON' }), false, 'immediately after');
+  // 19:00 UTC on 19 Dec is already after 19:00 IST: the cutoff is in IST, not UTC.
+  assert.equal(salesOpen(shows, Date.parse('2026-12-19T19:00:00Z'), { kind: 'SEASON' }), false);
+  assert.equal(salesOpen(shows, Date.parse('2026-12-19T13:29:00Z'), { kind: 'SEASON' }), true, '18:59 IST');
+  // An admin close time replaces the default, earlier or later.
+  assert.equal(salesOpen(shows, close - 1, { kind: 'SEASON', closesAt: '2026-12-18T13:30:00Z' }), false);
+  assert.equal(salesOpen(shows, close + 1, { kind: 'SEASON', closesAt: '2026-12-20T00:00:00Z' }), true);
+  assert.deepEqual(sellState(shows, null, 0, close, { kind: 'SEASON' }), { state: 'CLOSED', available: 0 });
 });
