@@ -2774,6 +2774,11 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
   .catalogue-page .zone-row__price strong { font-size: 1.15rem; }
   .catalogue-page .zone-row__badge { justify-self: end; font-size: 0.7rem; padding: 0.1rem 0.5rem; }
   .catalogue-page .zone-row__action .btn { min-width: 0; padding-left: 0.8rem; padding-right: 0.8rem; font-size: 0.88rem; }
+  /* A closed zone: its label is as wide as the button beside it, so it gets its own line under the
+     zone details instead of squeezing (and overlapping) the name and location. */
+  .catalogue-page .zone-rows .zone-row--closed { grid-template-areas: 'info price action' 'badge badge action'; }
+  .catalogue-page .zone-row--closed .zone-row__badge { justify-self: start; }
+  .catalogue-page .zone-row--closed .zone-row__action .btn { max-width: 7.5rem; white-space: normal; line-height: 1.2; }
   .catalogue-page .seats__hold { font-size: 0.82rem; padding: 0.65rem 0.75rem; }
   .catalogue-page .seats__counter { font-size: 0.86rem; padding: 0.65rem 0.75rem; }
 
@@ -2784,6 +2789,8 @@ html[lang='bn'] .catalogue-page .season-panel__badge { letter-spacing: 0.02em; f
 @media (max-width: 360px) {
   .catalogue-page .zone-rows .zone-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'info price' 'badge action'; }
   .catalogue-page .zone-row__badge { justify-self: start; }
+  .catalogue-page .zone-rows .zone-row--closed { grid-template-areas: 'info price' 'badge action'; }
+  .catalogue-page .zone-row--closed .zone-row__badge { white-space: normal; max-width: 100%; }
   .catalogue-page .programme-highlights__label { font-size: 0.7rem; }
 }
 @media (prefers-reduced-motion: reduce) {
