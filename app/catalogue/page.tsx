@@ -219,6 +219,13 @@ export default function CataloguePage() {
 
   const [now] = useState(() => Date.now());
   const dailyClosed = selectedShow ? new Date(selectedShow.starts_at).getTime() <= now : false;
+  // Every daily zone of this programme closed online by an admin while online and daily booking are
+  // otherwise open (the master and daily switches have their own notice). Not for a programme that
+  // has started, is sold out, or whose sales window ended, nor when only some zones are closed.
+  const controls = data?.salesControls;
+  const programmeZones = zones.filter((zone) => zone.productId);
+  const programmeClosedOnline = !dailyClosed && Boolean(controls?.onlineBookingOpen && controls.dailySalesOpen)
+    && programmeZones.length > 0 && programmeZones.every((zone) => zone.closed && zone.onlineClosed);
   // Card tags from the same daily-ticket states and seat counts the zone list below shows.
   const showStatus = useMemo(() => new Map(shows.map((show) => [show.id, performanceStatus(
     products.filter((p) => p.kind === 'DAILY' && p.coverage.some((c) => c.id === show.id))
@@ -528,8 +535,8 @@ export default function CataloguePage() {
                     );
                   })}
                 </ul>
-                {/* A programme closed for online sales (not yet started): send people to the hall's counter. */}
-                {!dailyClosed && zones.some((zone) => zone.closed) && (
+                {/* This programme's online booking closed by an admin (Booking Sales Management): send people to the hall's counter. */}
+                {programmeClosedOnline && (
                   <p className="pick__note seats__counter" role="note" data-testid="counter-note">
                     <Storefront className="seats__counter-icon" aria-hidden="true" />
                     <span>{emphasize(t('catalogue.counterNote'), t('catalogue.counterEmphasis'))}</span>
