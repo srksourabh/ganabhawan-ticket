@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { FakeRazorpay } from './helpers/fake-razorpay';
 import { DB_AVAILABLE, checkoutSignature, makeShow, makeUser, resetDatabase, useLiveStagingEnv } from './helpers/fixtures';
 import type { User } from '../src/lib/types';
+import { DEFAULT_SEASON_CLOSE } from '../src/lib/availability';
 
 const skip = !DB_AVAILABLE;
 const fake = new FakeRazorpay();
@@ -100,7 +101,11 @@ async function productionLike() {
   return { shows, draft, passes };
 }
 const left = async () => Object.fromEntries((await inv.allTogetherSeats()).map((p) => [p.zone, p.remaining]));
-const sellable = async (owner: User) => Object.fromEntries((await seasons.seasonsOverview(owner)).seasons.map((s) => [s.zone, s.available]));
+// The Seasons tab (seasonsOverview) applies the default All Together close (DEFAULT_SEASON_CLOSE,
+// 19 Dec 2026 19:00 IST). Read it at a fixed moment just before that close, so these seat-count
+// checks do not depend on the date the suite runs. The cutoff itself is tested in admin-platform-unit.
+const BEFORE_SEASON_CLOSE = Date.parse(DEFAULT_SEASON_CLOSE) - 60_000;
+const sellable = async (owner: User) => Object.fromEntries((await seasons.seasonsOverview(owner, BEFORE_SEASON_CLOSE)).seasons.map((s) => [s.zone, s.available]));
 const snapshot = async () => ({
   bookings: await q('SELECT id, status, total, snapshot FROM bookings ORDER BY id'),
   entitlements: await q('SELECT ticket_id, show_id, pool_id, status FROM entitlements ORDER BY ticket_id, show_id'),

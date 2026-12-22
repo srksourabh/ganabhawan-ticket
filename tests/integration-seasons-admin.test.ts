@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { FakeRazorpay } from './helpers/fake-razorpay';
 import { DB_AVAILABLE, checkoutSignature, makeSeason, makeShow, makeUser, resetDatabase, useLiveStagingEnv } from './helpers/fixtures';
 import type { Role, User } from '../src/lib/types';
+import { DEFAULT_SEASON_CLOSE } from '../src/lib/availability';
 
 const skip = !DB_AVAILABLE;
 const fake = new FakeRazorpay();
@@ -60,11 +61,16 @@ async function seasonOfThree() {
 
 // ---- SEASON MANAGEMENT --------------------------------------------------------------------------------
 
+// seasonsOverview applies the default All Together close (DEFAULT_SEASON_CLOSE, 19 Dec 2026 19:00 IST).
+// Tests that expect a pass on sale read it at a fixed moment just before that close, so they do not
+// depend on the date the suite runs; the boundary test below reads it at and after the close.
+const BEFORE_SEASON_CLOSE = Date.parse(DEFAULT_SEASON_CLOSE) - 60_000;
+
 test('seasons: owner and inventory list them with performances, sales state and reasons; others are refused', { skip }, async () => {
   const { shows, season } = await seasonOfThree();
   await query("UPDATE shows SET status='CANCELLED' WHERE id=$1", [shows[1].showId]);
   for (const role of ['owner', 'inventory'] as Role[]) {
-    const view = await seasons.seasonsOverview(await makeUser(role));
+    const view = await seasons.seasonsOverview(await makeUser(role), BEFORE_SEASON_CLOSE);
     assert.deepEqual(view.sales, { configured: true, publicSales: true, seasonSwitch: true, open: true, setting: 'SEASON_TICKET_SALES_ENABLED', seasonBlocked: false });
     const s = view.seasons.find((x) => x.id === season.productId)!;
     assert.equal(s.open, true, role);
@@ -74,7 +80,7 @@ test('seasons: owner and inventory list them with performances, sales state and 
     assert.deepEqual(view.zonesWithoutSeason, ['Superior', 'Balcony']);
   }
   delete process.env.SEASON_TICKET_SALES_ENABLED;
-  const closed = (await seasons.seasonsOverview(await makeUser('owner'))).seasons[0];
+  const closed = (await seasons.seasonsOverview(await makeUser('owner'), BEFORE_SEASON_CLOSE)).seasons[0];
   assert.equal(closed.open, false);
   assert.ok(closed.closedReasons.some((r) => /SEASON_TICKET_SALES_ENABLED/.test(r)));
   for (const role of ['finance', 'desk', 'scanner', 'supervisor', 'customer'] as Role[]) {
@@ -87,6 +93,25 @@ test('seasons: owner and inventory list them with performances, sales state and 
     await assert.rejects(seasons.removeSeasonPerformance(user, season.productId, shows[0].showId), /permission/, role);
   }
   assert.equal(await count("SELECT count(*)::int n FROM products WHERE kind='SEASON'"), 1, 'refused calls changed nothing');
+});
+
+test('seasons: the Seasons tab follows the All Together close at 19:00 IST on 19 Dec 2026 (fixed clock)', { skip }, async () => {
+  const { season } = await seasonOfThree();
+  const owner = await makeUser('owner');
+  const close = Date.parse('2026-12-19T13:30:00Z'); // 19:00 IST (UTC+05:30)
+  assert.equal(Date.parse(DEFAULT_SEASON_CLOSE), close, 'the default close is 19:00 IST, not 19:00 UTC');
+  const at = async (nowMs: number) => (await seasons.seasonsOverview(owner, nowMs)).seasons.find((x) => x.id === season.productId)!;
+  const before = await at(close - 1);
+  assert.equal(before.open, true, 'one millisecond before the close: on sale');
+  assert.ok(before.available > 0);
+  for (const [label, nowMs] of [['exactly at the close', close], ['one millisecond after', close + 1], ['the next day', close + 86_400_000]] as const) {
+    const s = await at(nowMs);
+    assert.equal(s.open, false, label);
+    assert.equal(s.available, 0, label);
+  }
+  // The admin switch still closes it before the cutoff.
+  delete process.env.SEASON_TICKET_SALES_ENABLED;
+  assert.equal((await at(close - 1)).open, false, 'season switch off');
 });
 
 test('seasons: create validates input, one per zone, covers the upcoming published performances', { skip }, async () => {
